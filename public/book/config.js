@@ -13,5 +13,32 @@ window.BOOK={
   masonry:{Brickwork:6,'Block walls':6,Stonework:6,'Concrete slab':6,'Chimney repair':4,Repointing:4,'Patio and walkway':6,'Retaining wall':6},
   plumbing:{'Leak repair':1.5,'Taps and sinks':1.5,Toilets:2,'Shower and bath':5,'Water heater':3,Drains:1.5,'Pipe work':4,'Appliance hookup':1},
   electrical:{Outlets:1,'Switches and dimmers':1,'Light fixtures':1.5,'Ceiling fan':2,'Panel upgrade':6,'New wiring':6,'EV charger':4,'Smoke detectors':1}
- }
+ },
+ // Homepage. Edit the words here.
+ person:{
+  name:'Chris Atienza',
+  role:'Licensed carpenter with more than 15 years of experience',
+  about:['I am a licensed carpenter with more than 15 years in the trade. I completed formal carpentry schooling, and I bring that training to every job, from a single door to the trim in a whole house.',
+   'When you book, you deal with me directly. Send photos of the job, tell me what you have in mind, and we’ll agree on the price and the day together.'],
+  values:[['Careful work','Joints that meet, lines that run straight, and details done properly the first time.'],
+   ['Respect for your home','Floors and stairs are covered while I work.'],
+   ['Clear pricing','Every job is priced by quote, so you know the cost before you agree.'],
+   ['Direct contact','Your questions come straight to me, by chat or email.']]
+ },
+ // Each project links to booking the same kind of job. trade and task must match the names used on the booking page.
+ projects:[{
+  title:'Full house trim work',place:'Mississauga',trade:'carpentry',task:'Trim and baseboards',button:'Click here to book trim work',
+  photos:[
+   {src:'work/stair-baseboard.webp',w:1400,h:788,alt:'Bevelled baseboard turning from a staircase onto a landing'},
+   {src:'work/wall-panels.webp',w:1055,h:1400,alt:'Panel moulding laid out across a tall stairway wall'},
+   {src:'work/landing-baseboard.webp',w:1400,h:1054,alt:'Tall baseboard mitred where a stair run meets the landing'},
+   {src:'work/stair-nosing.webp',w:1400,h:1054,alt:'Trim cut to step down over the edge of an oak tread'},
+   {src:'work/stair-corner.webp',w:1055,h:1400,alt:'Trim wrapped around an outside corner and down to the floor'},
+   {src:'work/stairs.webp',video:'work/stairs.mp4',w:1024,h:576,alt:'Video walking up the staircase trim'}]
+ },{
+  title:'Firewood storage',place:'Caledon',trade:'carpentry',task:'Framing',button:'Click here to book framing work',
+  photos:[
+   {src:'work/firewood-front.webp',w:1400,h:788,alt:'Three-bay timber firewood shelter with slatted walls, from the front'},
+   {src:'work/firewood-angle.webp',w:1400,h:788,alt:'The same shelter from the side, showing the sloped roof on timber posts'}]
+ }]
 };

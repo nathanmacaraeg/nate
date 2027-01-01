@@ -127,11 +127,25 @@ const week=d=>{const bs=D.jobs.filter(j=>j.status==='booked'&&j.booked.startsWit
   if(!bs.some(x=>x.s<h+1&&x.s+x.j.hours>h)){const k=d+'|'+h,off=D.off.includes(k);o+=btn('block',k,off?'Off':clock(h),`class="${off?'off':''}" ${on(off)} ${at(h,1)} aria-label="${esc(slotName(k,1))}, block"`)}
   for(const{j,s}of b)o+=btn('open',j.id,esc(j.name.split(' ')[0])+'<br>'+esc(j.hours>1?jobName(j):clock(s)),`class="bk" ${at(s,j.hours)} title="${esc(slotName(j.booked,j.hours))}" aria-label="${esc(slotName(j.booked,j.hours)+', '+j.name+', '+jobName(j))}"`)}
  return o};
+const slide=p=>`<figure style="aspect-ratio:${p.w}/${p.h}">${p.video?`<video controls muted playsinline preload="none" poster="${p.src}" src="${p.video}" aria-label="${esc(p.alt)}"></video>`:`<img src="${p.src}" width="${p.w}" height="${p.h}" alt="${esc(p.alt)}" decoding="async">`}</figure>`;
+const like=()=>{const p=C.projects.find(p=>p.trade===U.draft.trade&&p.task===U.draft.task);return p?`<p style="margin:14px 0 6px">My recent work: ${esc(p.title.toLowerCase())}, ${esc(p.place)}</p><div class="strip" tabindex="0" role="group" aria-label="Recent work">${p.photos.filter(x=>!x.video).map(x=>`<img src="${x.src}" alt="${esc(x.alt)}" width="${x.w}" height="${x.h}">`).join('')}</div>`:''};
+const home=()=>{const m=C.person;return`<section class="hero"><div><h1 tabindex="-1">${esc(m.name)}</h1><p>${esc(m.role)}</p><div class="row">${btn('go','book','Book now','class="go cta"')}<a href="#work" data-jump="work">See my work</a></div></div><img src="work/wall-panels.webp" width="1055" height="1400" alt="Panel moulding Chris fitted on a stairway wall" fetchpriority="high"></section>
+ <div id="work">${C.projects.map((p,i)=>`<section class="project" aria-label="${esc(p.title)}"><div class="wrap head"><div><h2>${esc(p.title)}</h2><p>${esc(p.place)}</p></div><div class="row"><span class="count" aria-live="polite">1 of ${p.photos.length}</span>${btn('slide',i+',-1','←','aria-label="Previous photo"')}${btn('slide',i+',1','→','aria-label="Next photo"')}</div></div>
+  <div class="reel" data-reel="${i}" tabindex="0" role="group" aria-label="Project photos, swipe to see more">${p.photos.map(slide).join('')}</div><div class="wrap">${btn('like',i,esc(p.button),'class="go cta"')}</div></section>`).join('')}</div>
+ <section class="wrap about"><div><h2>About me</h2>${m.about.map(t=>`<p>${esc(t)}</p>`).join('')}</div><div><h2>What you can expect</h2><dl>${m.values.map(([t,d])=>`<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join('')}</dl></div></section>
+ <section class="closing"><div class="wrap"><h2>Ready to start your project?</h2>${btn('go','book','Book now','class="go"')}</div></section>`};
+// Highlights whichever photo is in the middle and keeps the counter right.
+const watchReels=()=>{for(const r of document.querySelectorAll('.reel')){const f=[...r.children],c=r.parentElement.querySelector('.count');let q=0;
+ const mark=()=>{q=0;const b=r.getBoundingClientRect(),end=r.scrollLeft>=r.scrollWidth-r.clientWidth-4,mid=b.left+b.width/2;let best=0,d=1e9;
+  f.forEach((e,i)=>{const x=e.getBoundingClientRect(),n=Math.abs(x.left+x.width/2-mid);if(n<d){d=n;best=i}});if(r.scrollLeft<4)best=0;else if(end)best=f.length-1;
+  if(r.dataset.at!==String(best)){r.dataset.at=best;f.forEach((e,i)=>{e.classList.toggle('on',i===best);if(i!==best)e.querySelector('video')?.pause()});const t=`${best+1} of ${f.length}`;if(c.textContent!==t)c.textContent=t}};
+ r.addEventListener('scroll',()=>{q||=requestAnimationFrame(mark)},{passive:true});mark()}};
 const V={
- home:()=>`<h1 tabindex="-1">What do you need done?</h1><p class="mute">Pick a trade to start booking.</p><div class="trades">${Object.entries(TRADES).map(([k,t])=>btn('trade',k,`<svg viewBox="0 0 24 24" aria-hidden="true">${t.art}</svg><span>${t.name}</span>`)).join('')}</div>`,
- tasks:()=>`<h1 tabindex="-1">${trade(U.draft.trade)}</h1><p class="mute">Which job is it? Every job is priced by quote.</p><div class="tasks">${TRADES[U.draft.trade].tasks.map(t=>btn('task',t,t,`class="pick" ${on(t===U.draft.task)}`)).join('')}</div><div class="end">${btn('go','home','Back','class="text"')}</div>`,
+ home,
+ book:()=>`<h1 tabindex="-1">What do you need done?</h1><p class="mute">Pick a trade to start booking.</p><div class="trades">${Object.entries(TRADES).map(([k,t])=>btn('trade',k,`<svg viewBox="0 0 24 24" aria-hidden="true">${t.art}</svg><span>${t.name}</span>`)).join('')}</div>`,
+ tasks:()=>`<h1 tabindex="-1">${trade(U.draft.trade)}</h1><p class="mute">Which job is it? Every job is priced by quote.</p><div class="tasks">${TRADES[U.draft.trade].tasks.map(t=>btn('task',t,t,`class="pick" ${on(t===U.draft.task)}`)).join('')}</div><div class="end">${btn('go','book','Back','class="text"')}</div>`,
  times:()=>{U.day??=firstFree(clampH(U.draft.hours));return`<h1 tabindex="-1">How long, and when?</h1><p class="mute">${esc(trade(U.draft.trade))}: ${esc(U.draft.task)}. We suggest ${hrsText(guess(U.draft.trade,U.draft.task))}, but you can change it. For a longer job, book the first day and we’ll plan the rest in chat.</p>
-  ${hoursIn()}<div class="status quote" id="quote">${Q.quote()}</div>
+  ${like()}${hoursIn()}<div class="status quote" id="quote">${Q.quote()}</div>
   <h2>When are you available?</h2><p class="mute">Add every start time that works. We’ll confirm one of them.</p><div id="tapebox">${Q.tapebox()}</div>
   <div class="add"><div>${timeIn('Start time on '+esc(dayName(U.day)))}</div>${btn('addslot','','Add this time')}</div><p class="mute small" id="when" style="margin-top:8px">${Q.when()}</p>
   <div id="picked">${Q.picked()}</div><div class="end">${btn('next','','Next: photos and details','class="go"')}${btn('go','tasks','Back','class="text"')}</div>`},
@@ -148,7 +162,7 @@ const V={
   ${field('date','Date',`type="date" min="${ahead(0)}" max="${ahead(60)}"`)}<div>${timeIn('Start time')}</div><div>${hoursIn()}</div></div><p class="mute small" id="when" style="margin-top:8px">${Q.when()}</p><div class="two">
   ${field('name','Client name','maxlength="80" autocomplete="off"')}${field('phone','Client phone (optional)','type="tel" maxlength="30" autocomplete="off"')}</div>${field('address','Address','maxlength="160" autocomplete="off"')}
   <div class="end">${btn('addjob','','Add to schedule','class="go"')}</div>`},
- list:()=>{const js=[...D.jobs].sort((a,b)=>b.msgs.at(-1).id-a.msgs.at(-1).id);return`<h1 tabindex="-1">${PRO?'Requests':'My bookings'}</h1>${js.length?`<div class="list">${js.map(j=>{const n=unread(j),m=j.msgs.at(-1);return btn('open',j.id,`<span>${esc(PRO?j.name:trade(j.trade))}: ${esc(jobName(j))}${n?`<span class="n">${n}</span>`:''}</span><span class="tag ${j.status}">${{new:PRO?'Needs a time':'Waiting',booked:'Booked',cancelled:'Cancelled'}[j.status]}</span><small>${esc(j.booked?slotName(j.booked,j.hours):m.text||(m.offer?'Suggested '+slotName(m.offer,j.hours):'Photo'))}</small>`)}).join('')}</div>`:PRO?'<p class="mute">No requests yet. Send clients your booking link:</p><p class="link">'+esc(new URL('../book/',location.href).href)+'</p>':`<p class="mute">No bookings on this phone yet.</p>${btn('go','home','Book a job','class="go"')}`}`},
+ list:()=>{const js=[...D.jobs].sort((a,b)=>b.msgs.at(-1).id-a.msgs.at(-1).id);return`<h1 tabindex="-1">${PRO?'Requests':'My bookings'}</h1>${js.length?`<div class="list">${js.map(j=>{const n=unread(j),m=j.msgs.at(-1);return btn('open',j.id,`<span>${esc(PRO?j.name:trade(j.trade))}: ${esc(jobName(j))}${n?`<span class="n">${n}</span>`:''}</span><span class="tag ${j.status}">${{new:PRO?'Needs a time':'Waiting',booked:'Booked',cancelled:'Cancelled'}[j.status]}</span><small>${esc(j.booked?slotName(j.booked,j.hours):m.text||(m.offer?'Suggested '+slotName(m.offer,j.hours):'Photo'))}</small>`)}).join('')}</div>`:PRO?'<p class="mute">No requests yet. Send clients your booking link:</p><p class="link">'+esc(new URL('../book/',location.href).href)+'</p>':`<p class="mute">No bookings on this phone yet.</p>${btn('go','book','Book a job','class="go"')}`}`},
  chat:()=>{const j=job(),open=j.status!=='cancelled',num=j.phone.replace(/[^\d+]/g,'');
   return`${btn('go','list',PRO?'All requests':'All bookings','class="text"')}<h1 tabindex="-1">${esc(PRO&&!j.title?j.name:jobName(j))}</h1><div class="chat" style="margin-top:18px"><section>
   <dl>${PRO?`<dt>Client</dt><dd>${esc(j.name)}</dd>`:''}<dt>Service</dt><dd>${esc(trade(j.trade))}: ${esc(j.task)}</dd>${j.setting?`<dt>Setting</dt><dd>${esc(j.setting)}, ${esc(j.place.toLowerCase())}</dd>`:''}<dt>Time needed</dt><dd>${hrsText(j.hours)}</dd><dt>Price</dt><dd>${PRO?'By quote. Send your price in the chat.':'By quote. We’ll send it in the chat.'}</dd><dt>Address</dt><dd>${esc(j.address)}</dd>${j.phone?`<dt>Phone</dt><dd>${esc(j.phone)}</dd>`:''}${j.note?`<dt>Description</dt><dd>${esc(j.note)}</dd>`:''}<dt>Photos</dt><dd>${j.photos.length?`<div class="pics">${j.photos.map((p,i)=>`<div>${pic(j,p,'Job photo '+(i+1))}</div>`).join('')}</div>`:'None added'}</dd><dt>Client is free</dt><dd>${j.slots.map(k=>esc(slotName(k,j.hours))).join('<br>')}</dd></dl>
@@ -165,8 +179,9 @@ function hydrate(){for(const i of document.querySelectorAll('img[data-p]:not([sr
 function render(move,soft){
  $('brand').textContent=C.name;const so=$('signout');if(so)so.hidden=!auth;
  if(PRO&&!auth){if(!$('login'))$('app').innerHTML=V.login();return}
- if(!ready){$('app').innerHTML=`<p class="mute">${esc(problem||'Loading…')}</p>`;return}
- if(soft&&problem)toast(problem);
+ document.body.dataset.view=U.view;
+ if(!ready&&U.view!=='home'){$('app').innerHTML=`<p class="mute">${esc(problem||'Loading…')}</p>`;return}
+ if(soft&&problem&&U.view!=='home')toast(problem);
  if(U.view==='chat'&&!job())U.view='list';
  if(!V[U.view]||(['tasks','times','details'].includes(U.view)&&!TRADES[U.draft.trade]))U.view=PRO?'list':'home';
  if(U.view==='chat'&&!document.hidden){const j=job(),n=j.msgs.at(-1).id;if(j['seen_'+ME]<n){j['seen_'+ME]=n;rpc('mark_seen',{p_job:j.id,p_token:tok(j),p_id:n}).catch(()=>{})}}
@@ -177,22 +192,31 @@ function render(move,soft){
  const key=a?.id?'#'+a.id:a?.dataset?.a?`[data-a="${a.dataset.a}"][data-v="${CSS.escape(a.dataset.v)}"]`:'',sx=document.querySelector('.tape')?.scrollLeft||0;
  const n=D.jobs.reduce((s,j)=>s+unread(j),0),badge=n?`<span class="n">${n}</span>`:'';
  document.title=(n?`(${n}) `:'')+(PRO?'My jobs':C.name);
- const tabs=PRO?[['list','Requests'+badge],['week','Schedule'],['add','Add job']]:[['home','Book'],['list','My bookings'+badge]];
- const cur=U.view==='chat'?'list':['tasks','times','details'].includes(U.view)?'home':U.view;
- $('app').innerHTML=`<nav aria-label="Sections">${tabs.map(([v,l])=>btn('go',v,l,on(v===cur))).join('')}</nav>`+V[U.view]();
+ const tabs=PRO?[['list','Requests'+badge],['week','Schedule'],['add','Add job']]:[['book','Book'],['list','My bookings'+badge]];
+ const cur=U.view==='chat'?'list':['tasks','times','details'].includes(U.view)?'book':U.view;
+ const nav=tabs.map(([v,l])=>btn('go',v,l,on(v===cur))).join('');document.body.dataset.view=U.view;
+ if(!PRO)$('nav').innerHTML=nav;
+ if(soft&&U.view==='home'&&document.querySelector('.hero'))return;
+ $('app').innerHTML=(PRO?`<nav aria-label="Sections">${nav}</nav>`:'')+V[U.view]();if(U.view==='home')watchReels();
  const tp=document.querySelector('.tape');if(tp)tp.scrollLeft=sx;
  const log=$('log');if(log)log.scrollTop=log.scrollHeight;
  if(move){scrollTo(0,0);document.querySelector('h1').focus({preventScroll:true})}else if(key)document.querySelector(key)?.focus({preventScroll:true});
  hydrate();keepUI();
 }
-const go=v=>{$('toast').textContent='';U.view=v;U.offer=false;U.day=null;U.sure=null;if(v!=='chat')U.job=null;render(true)};
+const show=v=>{$('toast').textContent='';U.view=v;U.offer=false;U.day=null;U.sure=null;if(v!=='chat')U.job=null;render(true)};
+// Each screen is a step in the browser's history, so the phone's back button works.
+const go=v=>{const j=v==='chat'?U.job:null;if(history.state?.v!==v||history.state?.j!==j)history.pushState({v,j},'');show(v)};
+addEventListener('popstate',e=>{if(location.hash.startsWith('#j='))return;U.job=e.state?.j||null;show(e.state?.v||(PRO?'list':'home'))});
 // One action at a time, so a double tap can't send twice.
 let acting=false;
 const act=async f=>{if(acting)return false;acting=true;document.body.style.cursor='progress';try{await f();await pull();return true}catch(e){toast(e.message||'Something went wrong.');await pull();return false}finally{acting=false;document.body.style.cursor=''}};
 const ids=j=>({p_job:j.id,p_token:tok(j)});
+const startTask=(t,k)=>{const d=U.draft;if(d.trade!==t||d.task!==k){d.trade=t;d.task=k;d.hours=guess(t,k);d.slots=d.slots.filter(x=>!taken(x,d.hours))}U.time='';go('times')};
 const A={
+ like:v=>{const p=C.projects[v];startTask(p.trade,p.task)},
+ slide:v=>{const[i,n]=v.split(',').map(Number),r=document.querySelector(`[data-reel="${i}"]`),f=r.children,e=f[Math.max(0,Math.min(f.length-1,+r.dataset.at+n))];r.scrollTo({left:e.offsetLeft-r.offsetLeft-(r.clientWidth-e.offsetWidth)/2,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})},
  go,trade:v=>{if(U.draft.trade!==v)U.draft.task='';U.draft.trade=v;go('tasks')},
- task:v=>{if(U.draft.task!==v){U.draft.task=v;U.draft.hours=guess(U.draft.trade,v);U.draft.slots=U.draft.slots.filter(k=>!taken(k,U.draft.hours))}U.time='';go('times')},day:v=>{U.day=v;render()},
+ task:v=>startTask(U.draft.trade,v),day:v=>{U.day=v;render()},
  less:()=>{const h=clampH(clampH(U.draft.hours)-.5);$('hours').value=h;setHours(h)},more:()=>{const h=clampH(clampH(U.draft.hours)+.5);$('hours').value=h;setHours(h)},
  addslot:()=>{if(addSlot())render()},unslot:v=>{U.draft.slots=U.draft.slots.filter(k=>k!==v);render()},
  next:()=>{U.draft.hours=clampH(U.draft.hours);if((U.time||!U.draft.slots.length)&&!addSlot())return;go('details')},
@@ -217,7 +241,7 @@ const A={
  signout:()=>{setAuth(null);D={jobs:[],off:[]};ready=false;last='';seenPics.clear();U.typed={};U.job=null;U.view='list';keepUI();render(true)}
 };
 const shrink=f=>new Promise((ok,no)=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{const s=Math.min(1,1100/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);let q=.72,d;do{d=c.toDataURL('image/jpeg',q);q-=.15}while(d.length>6e5&&q>.1);ok(d)};i.onerror=()=>{URL.revokeObjectURL(u);no()};i.src=u});
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset.v)});
+document.addEventListener('click',e=>{const jump=e.target.closest('[data-jump]');if(jump){e.preventDefault();$(jump.dataset.jump).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});return}const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset.v)});
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='start')U.time=t.value;else if(t.id==='hours')return setHours(t.value);else if(t.dataset.d)U.draft[t.dataset.d]=t.value;else if(t.id==='msg')U.typed[U.job]=t.value;else return;keepUI()});
 document.addEventListener('change',async e=>{const t=e.target;if(t.id==='hours'){t.value=U.draft.hours=clampH(t.value);return refreshParts()}if(t.id==='date')return refreshParts();if(U.view==='add'&&t.id==='trade'){U.draft.task='';return render()}if(U.view==='add'&&t.id==='task'){U.draft.hours=guess(U.draft.trade,t.value);$('hours').value=U.draft.hours;return refreshParts()}if(t.type!=='file')return;const files=[...t.files],j=job(),chat=t.id==='chatpic',d=U.draft;t.value='';
  if(!chat&&d.photos.length+files.length>6)toast('You can add up to 6 photos.');
@@ -229,6 +253,6 @@ document.addEventListener('submit',async e=>{e.preventDefault();
  if(await act(()=>rpc('send_message',{...ids(j),p_text:s}))){U.typed[j.id]='';keepUI();if($('msg')&&U.job===j.id)$('msg').value=''}$('msg')?.focus()});
 if(!PRO&&C.email){$('mail').href=`mailto:${C.email}?subject=${encodeURIComponent('Question for '+C.name)}`;$('mailtext').textContent=C.email;$('contact').hidden=false}
 if(!C.url||!C.key){$('brand').textContent=C.name;$('app').innerHTML='<h1>Almost ready</h1><p>Online booking isn’t connected yet.</p>'}
-else{linkIn();render();pull();setInterval(()=>{if(!document.hidden&&!acting)pull()},6000);
+else{linkIn();history.replaceState({v:U.view,j:U.job},'');render();pull();setInterval(()=>{if(!document.hidden&&!acting)pull()},6000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});addEventListener('hashchange',()=>{linkIn();pull()})}
 }
