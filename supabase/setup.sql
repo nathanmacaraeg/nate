@@ -1,0 +1,150 @@
+-- Booking app database. Paste all of this into Supabase > SQL Editor > Run. Safe to run again.
+-- Tables are locked; the app can only use the functions below.
+create table if not exists public.owners(user_id uuid primary key references auth.users(id) on delete cascade);
+create table if not exists public.jobs(
+  id uuid primary key default gen_random_uuid(),
+  token uuid not null unique,            -- the secret in a client's private link
+  name text not null, phone text not null, trade text not null, task text not null,
+  slots text[] not null, setting text not null, place text not null, address text not null, note text not null,
+  booked text, status text not null default 'new' check (status in ('new','booked','cancelled')),
+  seen_pro bigint not null default 0, seen_client bigint not null default 0,
+  created_at timestamptz not null default now());
+create unique index if not exists one_job_per_slot on public.jobs(booked) where status='booked';
+create table if not exists public.photos(
+  id uuid primary key default gen_random_uuid(), job_id uuid not null references public.jobs(id) on delete cascade,
+  in_chat boolean not null default false, created_at timestamptz not null default now(),
+  data text not null check (length(data)<=600000 and data ~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'));
+create table if not exists public.messages(
+  id bigint generated always as identity primary key, job_id uuid not null references public.jobs(id) on delete cascade,
+  sender text not null check (sender in ('client','pro','sys')), body text not null default '' check (length(body)<=1500),
+  offer text, photo_id uuid references public.photos(id) on delete set null, created_at timestamptz not null default now());
+create table if not exists public.off_slots(slot text primary key);
+create index if not exists messages_job on public.messages(job_id);
+create index if not exists photos_job on public.photos(job_id);
+
+alter table public.owners enable row level security;
+alter table public.jobs enable row level security;
+alter table public.photos enable row level security;
+alter table public.messages enable row level security;
+alter table public.off_slots enable row level security;
+revoke all on public.owners,public.jobs,public.photos,public.messages,public.off_slots from anon,authenticated;
+
+create or replace function public.bk_is_owner() returns boolean language sql stable security definer set search_path='' as
+$$ select exists(select 1 from public.owners where user_id=auth.uid()) $$;
+
+-- With a token the caller is that job's client; without one they must be the signed-in owner.
+create or replace function public.bk_role(p_job uuid,p_token uuid) returns text language plpgsql stable security definer set search_path='' as $$
+begin
+  if p_token is not null then
+    if exists(select 1 from public.jobs where id=p_job and token=p_token) then return 'client'; end if;
+  elsif public.bk_is_owner() and exists(select 1 from public.jobs where id=p_job) then return 'pro'; end if;
+  raise exception 'This booking could not be found.';
+end $$;
+
+create or replace function public.bk_check_slot(p_slot text) returns void language plpgsql stable set search_path='' as $$
+begin
+  if p_slot is null or p_slot !~ '^\d{4}-\d{2}-\d{2}\|(8|10|13|15)$' then raise exception 'That time is not valid.'; end if;
+  if left(p_slot,10)::date < current_date or left(p_slot,10)::date > current_date+60 or extract(dow from left(p_slot,10)::date)=0
+    then raise exception 'That time is not open.'; end if;
+end $$;
+
+create or replace function public.bk_json(j public.jobs) returns jsonb language sql stable security definer set search_path='' as $$
+  select to_jsonb(j)||jsonb_build_object(
+    'photos',coalesce((select jsonb_agg(p.id order by p.created_at,p.id) from public.photos p where p.job_id=j.id and not p.in_chat),'[]'),
+    'msgs',coalesce((select jsonb_agg(jsonb_build_object('id',m.id,'by',m.sender,'text',m.body,'offer',m.offer,'photo',m.photo_id,'t',m.created_at) order by m.id) from public.messages m where m.job_id=j.id),'[]')) $$;
+
+create or replace function public.busy() returns jsonb language sql stable security definer set search_path='' as $$
+  select coalesce(jsonb_agg(s),'[]') from (select slot s from public.off_slots union select booked from public.jobs where status='booked') x $$;
+
+create or replace function public.my_jobs(p_tokens uuid[]) returns jsonb language sql stable security definer set search_path='' as $$
+  select coalesce(jsonb_agg(public.bk_json(j)),'[]') from public.jobs j where j.token=any(p_tokens[1:50]) $$;
+
+create or replace function public.all_jobs() returns jsonb language plpgsql stable security definer set search_path='' as $$
+begin
+  if not public.bk_is_owner() then raise exception 'This login is not set up as the owner.'; end if;
+  return jsonb_build_object('off',(select coalesce(jsonb_agg(slot),'[]') from public.off_slots),
+    'jobs',(select coalesce(jsonb_agg(public.bk_json(j)),'[]') from (select * from public.jobs order by created_at desc limit 200) j));
+end $$;
+
+create or replace function public.create_job(p_token uuid,p jsonb) returns uuid language plpgsql security definer set search_path='' as $$
+declare v_id uuid; v_slots text[]; s text; k text;
+begin
+  select id into v_id from public.jobs where token=p_token;
+  if found then return v_id; end if;  -- a retry after a dropped connection
+  if (select count(*) from public.jobs where created_at>now()-interval '1 hour')>=40 then raise exception 'Too many requests right now. Please try again later.'; end if;
+  foreach k in array array['name','phone','trade','task','setting','place','address','note'] loop
+    if coalesce(trim(p->>k),'')='' or length(p->>k)>1500 then raise exception 'Please fill in every field.'; end if;
+  end loop;
+  select array_agg(x) into v_slots from jsonb_array_elements_text(p->'slots') x;
+  if coalesce(array_length(v_slots,1),0) not between 1 and 60 then raise exception 'Please pick at least one time.'; end if;
+  foreach s in array v_slots loop perform public.bk_check_slot(s); end loop;
+  if jsonb_array_length(coalesce(p->'photos','[]'))>6 then raise exception 'You can add up to 6 photos.'; end if;
+  insert into public.jobs(token,name,phone,trade,task,slots,setting,place,address,note)
+    values(p_token,p->>'name',p->>'phone',p->>'trade',p->>'task',v_slots,p->>'setting',p->>'place',p->>'address',p->>'note') returning id into v_id;
+  insert into public.photos(job_id,data) select v_id,x from jsonb_array_elements_text(coalesce(p->'photos','[]')) x;
+  insert into public.messages(job_id,sender,body) values(v_id,'sys','Request sent. Use this chat to agree on a time.');
+  return v_id;
+end $$;
+
+create or replace function public.get_photo(p_job uuid,p_token uuid,p_id uuid) returns text language plpgsql stable security definer set search_path='' as $$
+begin perform public.bk_role(p_job,p_token); return (select data from public.photos where id=p_id and job_id=p_job); end $$;
+
+create or replace function public.send_message(p_job uuid,p_token uuid,p_text text,p_offer text default null,p_photo text default null) returns void language plpgsql security definer set search_path='' as $$
+declare r text:=public.bk_role(p_job,p_token); v_photo uuid;
+begin
+  if (select status from public.jobs where id=p_job)='cancelled' then raise exception 'This job was cancelled.'; end if;
+  if (select count(*) from public.messages where job_id=p_job)>=500 then raise exception 'This chat is full.'; end if;
+  if coalesce(trim(p_text),'')='' and p_offer is null and p_photo is null then raise exception 'Write a message first.'; end if;
+  if p_offer is not null then
+    perform public.bk_check_slot(p_offer);
+    if public.busy() ? p_offer then raise exception 'That time is no longer open.'; end if;
+  end if;
+  if p_photo is not null then
+    if (select count(*) from public.photos where job_id=p_job)>=30 then raise exception 'This job already has 30 photos.'; end if;
+    insert into public.photos(job_id,data,in_chat) values(p_job,p_photo,true) returning id into v_photo;
+  end if;
+  insert into public.messages(job_id,sender,body,offer,photo_id) values(p_job,r,coalesce(p_text,''),p_offer,v_photo);
+end $$;
+
+-- The owner can book a time the client offered. The client can accept the owner's latest suggestion.
+create or replace function public.book_slot(p_job uuid,p_token uuid,p_slot text,p_label text) returns void language plpgsql security definer set search_path='' as $$
+declare r text:=public.bk_role(p_job,p_token); j public.jobs; last public.messages;
+begin
+  select * into j from public.jobs where id=p_job for update;
+  if j.status='cancelled' then raise exception 'This job was cancelled.'; end if;
+  perform public.bk_check_slot(p_slot);
+  select * into last from public.messages where job_id=p_job and offer is not null order by id desc limit 1;
+  if not ((last.offer is not distinct from p_slot and last.sender<>r) or (r='pro' and p_slot=any(j.slots)))
+    then raise exception 'That suggestion has changed. Please check the chat.'; end if;
+  if exists(select 1 from public.off_slots where slot=p_slot) then raise exception 'That time is no longer open.'; end if;
+  begin update public.jobs set booked=p_slot,status='booked' where id=p_job;
+  exception when unique_violation then raise exception 'That time was just taken.'; end;
+  insert into public.messages(job_id,sender,body) values(p_job,'sys',(case when j.booked is null then 'Booked for ' else 'Moved to ' end)||left(p_label,60));
+end $$;
+
+create or replace function public.cancel_job(p_job uuid,p_token uuid) returns void language plpgsql security definer set search_path='' as $$
+declare r text:=public.bk_role(p_job,p_token);
+begin
+  update public.jobs set status='cancelled',booked=null where id=p_job and status<>'cancelled';
+  if found then insert into public.messages(job_id,sender,body) values(p_job,'sys','Job cancelled by '||case r when 'pro' then 'the tradesperson' else 'the client' end); end if;
+end $$;
+
+create or replace function public.mark_seen(p_job uuid,p_token uuid,p_id bigint) returns void language plpgsql security definer set search_path='' as $$
+begin
+  if public.bk_role(p_job,p_token)='pro' then update public.jobs set seen_pro=greatest(seen_pro,p_id) where id=p_job;
+  else update public.jobs set seen_client=greatest(seen_client,p_id) where id=p_job; end if;
+end $$;
+
+create or replace function public.block_slot(p_slot text,p_off boolean) returns void language plpgsql security definer set search_path='' as $$
+begin
+  if not public.bk_is_owner() then raise exception 'This login is not set up as the owner.'; end if;
+  if p_off then perform public.bk_check_slot(p_slot); insert into public.off_slots values(p_slot) on conflict do nothing;
+  else delete from public.off_slots where slot=p_slot; end if;
+end $$;
+
+revoke execute on function public.bk_is_owner(),public.bk_role(uuid,uuid),public.bk_check_slot(text),public.bk_json(public.jobs) from public,anon,authenticated;
+revoke execute on function public.all_jobs(),public.block_slot(text,boolean) from public,anon;
+grant execute on function public.busy(),public.my_jobs(uuid[]),public.create_job(uuid,jsonb),public.get_photo(uuid,uuid,uuid),
+  public.send_message(uuid,uuid,text,text,text),public.book_slot(uuid,uuid,text,text),public.cancel_job(uuid,uuid),public.mark_seen(uuid,uuid,bigint) to anon,authenticated;
+grant execute on function public.all_jobs(),public.block_slot(text,boolean) to authenticated;
+notify pgrst,'reload schema';
