@@ -5,9 +5,7 @@ window.BOOK={
  key:'sb_publishable_4__KMgmOch4xHjHetIOhgg_1YhyZez-',
  // Working hours on a 24-hour clock: 9 am to 3 pm.
  day:[9,15],
- // Labour in dollars per hour, not including supplies.
- rate:50,
- // Suggested hours for each task, used for the "starting from" quote. Clients can change them. Unlisted tasks use 2.
+ // Suggested hours for each task, filled in for clients. They can change them. Unlisted tasks use 2.
  hours:{
   carpentry:{Framing:6,Doors:2,Windows:3,'Trim and baseboards':4,Cabinets:6,Shelving:2,'Decks and stairs':6,Drywall:5},
   masonry:{Brickwork:6,'Block walls':6,Stonework:6,'Concrete slab':6,'Chimney repair':4,Repointing:4,'Patio and walkway':6,'Retaining wall':6},

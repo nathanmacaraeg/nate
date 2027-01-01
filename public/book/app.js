@@ -10,12 +10,12 @@ const TRADES={
  electrical:{name:'Electrical',tasks:['Outlets','Switches and dimmers','Light fixtures','Ceiling fan','Panel upgrade','New wiring','EV charger','Smoke detectors','Something else'],
   art:'<path d="M13 2L5 14h6l-1 8 9-13h-6z"/>'}};
 const ampm=h=>h<12?'am':'pm',h12=h=>h%12||12;
-const [OPEN,CLOSE]=window.BOOK.day,RATE=window.BOOK.rate,MAX=CLOSE-OPEN;
+const [OPEN,CLOSE]=window.BOOK.day,MAX=CLOSE-OPEN;
 document.documentElement.style.setProperty('--n',MAX*2);
 // Times are hours as numbers: 9.5 is 9:30 am.
 const clock=(h,bare)=>`${h12(Math.floor(h))}${h%1?':30':''}${bare?'':' '+ampm(h)}`,range=(a,b)=>clock(a,ampm(a)===ampm(b))+'–'+clock(b);
 const fromInput=v=>{const[h,m]=(v||'').split(':');return v?Math.round((+h+m/60)*2)/2:null};
-const hrsText=h=>h+(h===1?' hour':' hours'),money=n=>'$'+(n%1?n.toFixed(2):n);
+const hrsText=h=>h+(h===1?' hour':' hours');
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const date=k=>{const[y,m,d]=k.slice(0,10).split('-');return new Date(y,m-1,d)};
@@ -84,7 +84,7 @@ const windows=(d,h,except)=>{const w=[];for(const s of starts(d,h,except)){const
  return w.length?'Can start '+w.map(([a,b])=>a===b?'at '+clock(a):'between '+clock(a)+' and '+clock(b)).join(', or ')+'.':sunday(d)?'Closed Sundays.':'No opening that long on this day.'};
 const clampH=v=>Math.min(MAX,Math.max(.5,Math.round((+v||1)*2)/2));
 const guess=(t,k)=>clampH(C.hours?.[t]?.[k]||2);
-const quoteLine=h=>`Starting from ${money(h*RATE)}`,quoteWhy=h=>`${hrsText(h)} of labour at ${money(RATE)}/hour. Supplies not included.`;
+const QUOTE='Price by quote',QUOTE_WHY='We’ll look at your job and send you a price in the chat.';
 const unread=j=>j.msgs.filter(m=>m.by!==ME&&m.by!=='sys'&&m.id>j['seen_'+ME]).length+(PRO&&!j.seen_pro?1:0);
 const on=b=>`aria-pressed="${!!b}"`;
 const btn=(a,v,label,x='')=>`<button type="button" data-a="${a}" data-v="${esc(v)}" ${x}>${label}</button>`;
@@ -95,7 +95,7 @@ const timeIn=label=>`<label for="start">${label}</label><input id="start" type="
 const hoursIn=()=>`<label for="hours">Hours needed</label><div class="step">${btn('less','','−','aria-label="Half an hour less"')}<input id="hours" type="number" inputmode="decimal" min="0.5" max="${MAX}" step="0.5" value="${esc(U.draft.hours)}">${btn('more','','+','aria-label="Half an hour more"')}</div>`;
 // Parts that update while someone is typing, without rebuilding the field they're in.
 const Q={
- quote:()=>{const h=clampH(U.draft.hours);return`<b>${quoteLine(h)}</b>${quoteWhy(h)}`},
+ quote:()=>`<b>${QUOTE}</b>${QUOTE_WHY}`,
  tapebox:()=>tape(clampH(U.draft.hours),d=>U.draft.slots.filter(k=>k.startsWith(d)).length),
  when:()=>{const d=PRO?U.draft.date:U.day;return d?esc(windows(d,clampH(U.draft.hours))):'Pick a date to see open times.'},
  picked:()=>{const h=clampH(U.draft.hours),s=U.draft.slots;return s.length?`<h2>Times that work for you</h2><div class="row">${s.map(k=>btn('unslot',k,esc(slotName(k,h))+' ×',`aria-label="Remove ${esc(slotName(k,h))}"`)).join('')}</div>`:''}
@@ -129,13 +129,13 @@ const week=d=>{const bs=D.jobs.filter(j=>j.status==='booked'&&j.booked.startsWit
  return o};
 const V={
  home:()=>`<h1 tabindex="-1">What do you need done?</h1><p class="mute">Pick a trade to start booking.</p><div class="trades">${Object.entries(TRADES).map(([k,t])=>btn('trade',k,`<svg viewBox="0 0 24 24" aria-hidden="true">${t.art}</svg><span>${t.name}</span>`)).join('')}</div>`,
- tasks:()=>`<h1 tabindex="-1">${trade(U.draft.trade)}</h1><p class="mute">Which job is it? Labour is ${money(RATE)} an hour, not including supplies.</p><div class="tasks">${TRADES[U.draft.trade].tasks.map(t=>btn('task',t,`${t}<small>From ${money(guess(U.draft.trade,t)*RATE)}</small>`,`class="pick" ${on(t===U.draft.task)}`)).join('')}</div><div class="end">${btn('go','home','Back','class="text"')}</div>`,
+ tasks:()=>`<h1 tabindex="-1">${trade(U.draft.trade)}</h1><p class="mute">Which job is it? Every job is priced by quote.</p><div class="tasks">${TRADES[U.draft.trade].tasks.map(t=>btn('task',t,t,`class="pick" ${on(t===U.draft.task)}`)).join('')}</div><div class="end">${btn('go','home','Back','class="text"')}</div>`,
  times:()=>{U.day??=firstFree(clampH(U.draft.hours));return`<h1 tabindex="-1">How long, and when?</h1><p class="mute">${esc(trade(U.draft.trade))}: ${esc(U.draft.task)}. We suggest ${hrsText(guess(U.draft.trade,U.draft.task))}, but you can change it. For a longer job, book the first day and we’ll plan the rest in chat.</p>
-  ${hoursIn()}<div class="status quote" id="quote" role="status">${Q.quote()}</div>
+  ${hoursIn()}<div class="status quote" id="quote">${Q.quote()}</div>
   <h2>When are you available?</h2><p class="mute">Add every start time that works. We’ll confirm one of them.</p><div id="tapebox">${Q.tapebox()}</div>
   <div class="add"><div>${timeIn('Start time on '+esc(dayName(U.day)))}</div>${btn('addslot','','Add this time')}</div><p class="mute small" id="when" style="margin-top:8px">${Q.when()}</p>
   <div id="picked">${Q.picked()}</div><div class="end">${btn('next','','Next: photos and details','class="go"')}${btn('go','tasks','Back','class="text"')}</div>`},
- details:()=>{const d=U.draft;return`<h1 tabindex="-1">Show us the job</h1><p class="mute">${esc(trade(d.trade))}: ${esc(d.task)}. ${quoteLine(clampH(d.hours))} for ${hrsText(clampH(d.hours))}, supplies not included.</p>
+ details:()=>{const d=U.draft;return`<h1 tabindex="-1">Show us the job</h1><p class="mute">${esc(trade(d.trade))}: ${esc(d.task)}, ${hrsText(clampH(d.hours))}. ${QUOTE}.</p>
   <h2>Photos</h2><label class="file">Add photos<input type="file" id="photos" accept="image/*" multiple></label> <span class="mute small">Up to 6</span>${d.photos.length?`<div class="pics">${d.photos.map((p,i)=>`<div><img src="${esc(p)}" alt="Job photo ${i+1}">${btn('unpic',i,'×',`aria-label="Remove photo ${i+1}"`)}</div>`).join('')}</div>`:''}
   <fieldset><legend>Where is the work?</legend>${choices('where',['Indoors','Outdoors','Both'],d.where)}</fieldset>
   <fieldset><legend>What kind of place?</legend>${choices('place',['House','Apartment','Business','New build'],d.place)}</fieldset>
@@ -145,13 +145,13 @@ const V={
  add:()=>{const d=U.draft;return`<h1 tabindex="-1">Add a job</h1><p class="mute">For work you’ve already arranged. It goes straight into your schedule.</p>
   ${field('title','Title','maxlength="120"')}<label for="note">Description</label><textarea id="note" data-d="note" rows="3" maxlength="1500">${esc(d.note)}</textarea>
   <div class="two">${pickr('trade','Service type',options(Object.entries(TRADES).map(([k,t])=>[k,t.name]),d.trade,'Choose'))}${pickr('task','Task',options((TRADES[d.trade]?.tasks||[]).map(t=>[t,t]),d.task,d.trade?'Choose':'Pick a service first'),d.trade?'':'disabled')}
-  ${field('date','Date',`type="date" min="${ahead(0)}" max="${ahead(60)}"`)}<div>${timeIn('Start time')}</div><div>${hoursIn()}</div></div><p class="mute small" id="when" style="margin-top:8px">${Q.when()}</p><div class="status quote" id="quote" role="status">${Q.quote()}</div><div class="two">
+  ${field('date','Date',`type="date" min="${ahead(0)}" max="${ahead(60)}"`)}<div>${timeIn('Start time')}</div><div>${hoursIn()}</div></div><p class="mute small" id="when" style="margin-top:8px">${Q.when()}</p><div class="two">
   ${field('name','Client name','maxlength="80" autocomplete="off"')}${field('phone','Client phone (optional)','type="tel" maxlength="30" autocomplete="off"')}</div>${field('address','Address','maxlength="160" autocomplete="off"')}
   <div class="end">${btn('addjob','','Add to schedule','class="go"')}</div>`},
  list:()=>{const js=[...D.jobs].sort((a,b)=>b.msgs.at(-1).id-a.msgs.at(-1).id);return`<h1 tabindex="-1">${PRO?'Requests':'My bookings'}</h1>${js.length?`<div class="list">${js.map(j=>{const n=unread(j),m=j.msgs.at(-1);return btn('open',j.id,`<span>${esc(PRO?j.name:trade(j.trade))}: ${esc(jobName(j))}${n?`<span class="n">${n}</span>`:''}</span><span class="tag ${j.status}">${{new:PRO?'Needs a time':'Waiting',booked:'Booked',cancelled:'Cancelled'}[j.status]}</span><small>${esc(j.booked?slotName(j.booked,j.hours):m.text||(m.offer?'Suggested '+slotName(m.offer,j.hours):'Photo'))}</small>`)}).join('')}</div>`:PRO?'<p class="mute">No requests yet. Send clients your booking link:</p><p class="link">'+esc(new URL('../book/',location.href).href)+'</p>':`<p class="mute">No bookings on this phone yet.</p>${btn('go','home','Book a job','class="go"')}`}`},
  chat:()=>{const j=job(),open=j.status!=='cancelled',num=j.phone.replace(/[^\d+]/g,'');
   return`${btn('go','list',PRO?'All requests':'All bookings','class="text"')}<h1 tabindex="-1">${esc(PRO&&!j.title?j.name:jobName(j))}</h1><div class="chat" style="margin-top:18px"><section>
-  <dl>${PRO?`<dt>Client</dt><dd>${esc(j.name)}</dd>`:''}<dt>Service</dt><dd>${esc(trade(j.trade))}: ${esc(j.task)}</dd>${j.setting?`<dt>Setting</dt><dd>${esc(j.setting)}, ${esc(j.place.toLowerCase())}</dd>`:''}<dt>Quote</dt><dd>${quoteLine(j.hours)}<br><span class="mute small">${quoteWhy(j.hours)}</span></dd><dt>Address</dt><dd>${esc(j.address)}</dd>${j.phone?`<dt>Phone</dt><dd>${esc(j.phone)}</dd>`:''}${j.note?`<dt>Description</dt><dd>${esc(j.note)}</dd>`:''}<dt>Photos</dt><dd>${j.photos.length?`<div class="pics">${j.photos.map((p,i)=>`<div>${pic(j,p,'Job photo '+(i+1))}</div>`).join('')}</div>`:'None added'}</dd><dt>Client is free</dt><dd>${j.slots.map(k=>esc(slotName(k,j.hours))).join('<br>')}</dd></dl>
+  <dl>${PRO?`<dt>Client</dt><dd>${esc(j.name)}</dd>`:''}<dt>Service</dt><dd>${esc(trade(j.trade))}: ${esc(j.task)}</dd>${j.setting?`<dt>Setting</dt><dd>${esc(j.setting)}, ${esc(j.place.toLowerCase())}</dd>`:''}<dt>Time needed</dt><dd>${hrsText(j.hours)}</dd><dt>Price</dt><dd>${PRO?'By quote. Send your price in the chat.':'By quote. We’ll send it in the chat.'}</dd><dt>Address</dt><dd>${esc(j.address)}</dd>${j.phone?`<dt>Phone</dt><dd>${esc(j.phone)}</dd>`:''}${j.note?`<dt>Description</dt><dd>${esc(j.note)}</dd>`:''}<dt>Photos</dt><dd>${j.photos.length?`<div class="pics">${j.photos.map((p,i)=>`<div>${pic(j,p,'Job photo '+(i+1))}</div>`).join('')}</div>`:'None added'}</dd><dt>Client is free</dt><dd>${j.slots.map(k=>esc(slotName(k,j.hours))).join('<br>')}</dd></dl>
   ${PRO?!num?'':`<p class="contact" style="margin-top:10px"><a href="tel:${esc(num)}">Call</a><a href="sms:${esc(num)}?body=${encodeURIComponent('New message about your job ('+jobName(j)+'): '+linkFor(j))}">Text them the chat link</a></p>`:`<p style="margin-top:14px">${btn('copy',j.id,'Copy private link to this chat','class="text"')}<br><span class="mute small">Save it to get back here from any phone. Anyone with it can read this chat.</span></p>`}
   ${open?`<p>${btn('cancel',j.id,U.sure===j.id?'Tap again to cancel it':'Cancel this job','class="text"')}</p>`:''}</section><div>
   <div id="state">${P.state(j)}</div><div class="log" id="log" tabindex="0" aria-label="Messages">${P.log(j)}</div>
