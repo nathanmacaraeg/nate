@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Book a job</title>
+<meta name="claude:search" content="A test booking app for a tradesperson. Clients pick carpentry, masonry, plumbing or electrical, choose a task, mark when they are free on a tape-measure calendar, add photos and message one to one. A second view shows the tradesperson's requests, chats and schedule. Yellow tape-measure look; appointment scheduler.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#19191b);--ink:light-dark(#18181a,#f4f3ef);--soft:light-dark(#f1f0ec,#28282b);--mute:light-dark(#5c5b57,#b3b1aa);--line:light-dark(#d2d0c9,#45454a);--tape:#ffcf1f;--red:light-dark(#c62418,#ff7d70);--go:light-dark(#18181a,#ffcf1f);--goink:light-dark(#fff,#18181a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,button,.big{font-family:"Barlow Semi Condensed","Arial Narrow",sans-serif}
+h1{font-size:clamp(34px,6vw,50px);line-height:1.05;margin:0 0 8px;font-weight:700;outline:0;text-wrap:balance}
+h2{font-size:24px;line-height:1.15;margin:28px 0 10px}
+p{margin:0 0 12px;max-width:62ch}.mute{color:var(--mute)}.small{font-size:15px}
+button{font-size:18px;font-weight:600;color:inherit;background:var(--soft);border:0;border-radius:8px;min-height:44px;padding:8px 16px;cursor:pointer}
+button:disabled{cursor:not-allowed;color:var(--mute);text-decoration:line-through}
+:focus-visible{outline:3px solid light-dark(#1b62d1,#8db8ff);outline-offset:2px}
+.go{background:var(--go);color:var(--goink);font-size:20px;min-height:54px;padding:10px 26px}
+.text{background:none;text-decoration:underline;text-underline-offset:3px;padding-inline:4px}
+header{background:var(--tape);color:#18181a}
+header>div{max-width:1040px;margin:auto;padding:12px 16px 14px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between}
+header strong{font:700 24px "Barlow Semi Condensed",sans-serif}
+.ticks{height:16px;background:repeating-linear-gradient(90deg,#18181a 0 2px,#0000 2px 64px) 0 100%/100% 16px no-repeat,repeating-linear-gradient(90deg,#18181a 0 1px,#0000 1px 16px) 0 100%/100% 8px no-repeat}
+.role{display:flex;background:#18181a;border-radius:10px;padding:3px}
+.role button{background:none;color:#fff;font-size:17px;padding:4px 14px}.role [aria-pressed=true]{background:#fff;color:#18181a}
+main{max-width:1040px;margin:auto;padding:clamp(20px,4vw,40px) 16px 40px}
+nav{display:flex;gap:8px;margin-bottom:22px}nav [aria-pressed=true],.pick[aria-pressed=true]{background:var(--go);color:var(--goink)}
+.n{display:inline-block;background:#c62418;color:#fff;border-radius:99px;min-width:22px;padding:0 6px;font-size:15px;line-height:22px;text-align:center;margin-left:6px}
+.trades{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:22px}
+.trades button{padding:0;overflow:hidden;text-align:left;font-size:clamp(21px,3.5vw,28px);font-weight:700}
+.trades svg{display:block;width:100%;height:clamp(120px,24vw,210px)}.trades span{display:block;padding:10px 14px 13px}
+.tasks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:10px;margin-top:20px}
+.tasks button{text-align:left;min-height:62px;font-size:20px}
+.tape{display:flex;overflow-x:auto;background:var(--tape);color:#18181a;border-radius:8px;margin:20px 0 6px;scroll-snap-type:x proximity}
+.tape button{flex:0 0 84px;scroll-snap-align:start;border-radius:0;background:linear-gradient(#18181a,#18181a) 100% 0/2px 22px no-repeat,repeating-linear-gradient(90deg,#0000 0 20px,#18181a 20px 21px) 0 0/100% 11px no-repeat;color:#18181a;padding:26px 4px 12px;line-height:1.15;font-size:16px}
+.tape b{display:block;font-size:34px;line-height:1}.tape [aria-pressed=true]{background-color:#18181a;color:#fff}.tape button:focus-visible{outline-offset:-4px}
+.tape i{display:block;font-style:normal;font-size:14px;min-height:17px}.tape :disabled{color:#5d4c0d}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}
+label,legend{display:block;font-weight:600;margin:18px 0 6px;padding:0}fieldset{border:0;margin:18px 0 0;padding:0}
+input,textarea{width:100%;font:16px/1.4 Barlow,system-ui,sans-serif;color:inherit;background:var(--bg);border:1.5px solid var(--mute);border-radius:8px;padding:11px 12px;min-height:46px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:0 16px}
+.file{position:relative;display:inline-flex;align-items:center;gap:10px;margin:0;background:var(--soft);border-radius:8px;padding:10px 16px;min-height:48px;cursor:pointer}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer;min-height:0}.file:focus-within{outline:3px solid #1b62d1}
+.pics{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.pics div{position:relative}
+.pics img{display:block;width:104px;height:104px;object-fit:cover;border-radius:8px}
+.pics button{position:absolute;right:0;top:0;width:44px;padding:0;background:#18181a;color:#fff;border-radius:0 8px 0 8px}
+.end{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:28px}
+.list button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;width:100%;text-align:left;background:none;border-radius:0;border-bottom:1px solid var(--line);padding:15px 4px;font-size:20px}
+.list small{font:15px/1.4 Barlow,sans-serif;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{font-size:16px}.tag.new{color:var(--red)}
+.chat{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:32px;align-items:start}
+dl{margin:0}dt{font-weight:600;margin-top:12px}dd{margin:0;overflow-wrap:anywhere}
+.log{display:flex;flex-direction:column;gap:8px;max-height:min(52vh,520px);overflow-y:auto;padding:4px 2px 14px}
+.m{max-width:82%;align-self:flex-start;background:var(--soft);border-radius:4px 14px 14px;padding:9px 14px;overflow-wrap:anywhere;white-space:pre-wrap}
+.m.me{align-self:flex-end;background:var(--tape);color:#18181a;border-radius:14px 4px 14px 14px}
+.m img{display:block;max-width:100%;max-height:260px;border-radius:6px}.m.sys{align-self:center;background:none;color:var(--mute);font-size:15px;text-align:center}
+.m time{display:block;font-size:13px;opacity:.8}.m button{margin-top:8px;background:#18181a;color:#fff}
+.send{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;border-top:1px solid var(--line);padding-top:12px}.send .go{font-size:18px;min-height:48px;padding:8px 18px}
+.status{background:var(--tape);color:#18181a;border-radius:8px;padding:12px 16px;font-weight:600;margin-bottom:12px}
+.offer{background:var(--soft);border-radius:8px;padding:14px;margin-top:12px}.offer h3{margin:0 0 8px;font-size:19px}.offer .tape{margin-top:0}
+.week{display:grid;gap:6px;margin-top:18px}.week>div{display:grid;grid-template-columns:78px repeat(4,minmax(0,1fr));gap:5px;align-items:center}
+.week button{padding:6px 3px;font-size:16px;line-height:1.15;min-height:54px;overflow:hidden;font-weight:500}
+.week .bk{background:var(--tape);color:#18181a;font-weight:700}.week .off{background:repeating-linear-gradient(135deg,var(--line) 0 2px,var(--soft) 2px 9px)}
+footer{max-width:1040px;margin:auto;padding:16px;border-top:1px solid var(--line);color:var(--mute);font-size:15px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}footer button{font-size:16px}
+#toast{position:fixed;left:16px;right:16px;bottom:20px;margin:auto;width:fit-content;max-width:calc(100% - 32px);background:#18181a;color:#fff;border:1px solid #777;border-radius:8px;padding:12px 18px;z-index:5}#toast:empty{display:none}
+@media(max-width:700px){.chat{grid-template-columns:minmax(0,1fr);gap:18px}.chat>div{order:-1}.week>div{grid-template-columns:54px repeat(4,minmax(0,1fr))}.week button{font-size:14px}}
+</style></head><body>
+<header><div><strong>Book a job</strong><div class="role" role="group" aria-label="Who is using the app"><button data-a="role" data-v="client" id="r-client">Client view</button><button data-a="role" data-v="pro" id="r-pro">My view</button></div></div><div class="ticks"></div></header>
+<main id="app"></main>
+<footer><span>Test version with sample clients. Everything stays in this browser; nothing is sent to anyone.</span><button class="text" data-a="reset" id="reset">Reset test data</button></footer>
+<div id="toast" role="status"></div>
+<script>
+{
+const TRADES={
+ carpentry:{name:'Carpentry',tasks:['Framing','Doors','Windows','Trim and baseboards','Cabinets','Shelving','Decks and stairs','Drywall','Something else'],
+  art:'<rect width="400" height="200" fill="#e0a663"/><path d="M0 62q120-22 220 0t180-6M0 128q90 20 200 2t200 8M0 172q160-18 400 4" stroke="#bd7f3e" stroke-width="5" fill="none"/><path d="M70 72l190-26 20 78-196-6z" fill="#000" opacity=".16"/><path d="M62 60l200-28 10 78-196 0z" fill="#dfe5e8"/><path d="M76 110l9 11 9-11 9 11 9-11 9 11 9-11 9 11 9-11 9 11 9-11 9 11 9-11 9 11 9-11 9 11 9-11 9 11 9-11 9 11 9-11 7 11 9-11" fill="#dfe5e8"/><path d="M62 60l200-28 2 14-200 27z" fill="#fff"/><path d="M252 24q40-14 74 6 24 16 14 46-10 34-44 42-30 4-34-20z" fill="#8c2f1c"/><path d="M286 46q28-8 34 12 2 24-22 30-16 2-18-12z" fill="#e0a663"/>'},
+ masonry:{name:'Masonry',tasks:['Brickwork','Block walls','Stonework','Concrete slab','Chimney repair','Repointing','Patio and walkway','Retaining wall','Something else'],
+  art:'<rect width="400" height="200" fill="#d9d1c5"/>'+[0,1,2,3].map(r=>[-1,0,1,2,3,4].map(c=>(r==0&&c>1)?'':`<rect x="${c*92+(r%2?46:0)+4}" y="${r*50+4}" width="84" height="42" rx="3" fill="${['#b9472c','#a83c24','#c65a3b'][(r*2+c+3)%3]}"/>`).join('')).join('')+'<path d="M232 46l92-34 24 34z" fill="#8d979d"/><path d="M232 46l92-34 4 6-76 28z" fill="#e6ebed"/><path d="M322 26l34-8" stroke="#59636a" stroke-width="7"/><path d="M352 19l44-11" stroke="#5a3218" stroke-width="17" stroke-linecap="round"/>'},
+ plumbing:{name:'Plumbing',tasks:['Leak repair','Taps and sinks','Toilets','Shower and bath','Water heater','Drains','Pipe work','Appliance hookup','Something else'],
+  art:'<rect width="400" height="200" fill="#2878b8"/><path d="M0 150h400v50H0z" fill="#1d5f96"/><path d="M100 150h200l-18 50H118z" fill="#f3f6f7"/><path d="M92 142h216v14H92z" fill="#fff"/><path d="M168 142V78q0-46 46-46t46 46v12" stroke="#aab8c0" stroke-width="26" fill="none"/><path d="M162 142V78q0-52 52-52" stroke="#f0f5f7" stroke-width="6" fill="none"/><path d="M243 88h34v12h-34z" fill="#84949d"/><path d="M118 96h44v15h-44z" fill="#aab8c0"/><circle cx="116" cy="103" r="13" fill="#e9eff2"/><path d="M260 108q-12 17 0 24 12-7 0-24z" fill="#a9dbff"/>'},
+ electrical:{name:'Electrical',tasks:['Outlets','Switches and dimmers','Light fixtures','Ceiling fan','Panel upgrade','New wiring','EV charger','Smoke detectors','Something else'],
+  art:'<rect width="400" height="200" fill="#31343b"/><path d="M200 0v40" stroke="#111" stroke-width="7"/><circle cx="200" cy="112" r="92" fill="#ffd94a" opacity=".16"/><path d="M182 36h36v32h-36z" fill="#9aa0a8"/><path d="M182 44h36M182 53h36M182 62h36" stroke="#5d636c" stroke-width="3"/><path d="M182 68q-2 14-16 26a48 48 0 1 0 68 0q-14-12-16-26z" fill="#ffd94a"/><path d="M186 126l-8-26 14 10 8-12 8 12 14-10-8 26" stroke="#b2600a" stroke-width="4" fill="none"/><path d="M168 106a38 38 0 0 0 2 42" stroke="#fff6c9" stroke-width="7" fill="none" stroke-linecap="round"/>'}};
+const SLOT={8:'8–10 am',10:'10 am–12',13:'1–3 pm',15:'3–5 pm'},HRS=[8,10,13,15];
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const date=k=>{const[y,m,d]=k.slice(0,10).split('-');return new Date(y,m-1,d)};
+const days=()=>Array.from({length:14},(_,i)=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+i+1);return iso(d)});
+const sunday=k=>date(k).getDay()===0;
+const dayName=k=>date(k).toLocaleDateString('en',{weekday:'short',month:'short',day:'numeric'});
+const slotName=k=>k?`${dayName(k)}, ${SLOT[k.split('|')[1]]}`:'';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const blank=()=>({trade:'',task:'',slots:[],where:'Indoors',place:'House',note:'',name:'',address:'',photos:[]});
+
+function sample(){
+ const w=days().filter(d=>!sunday(d)),t=Date.now()-36e5*5;
+ const job=(o,msgs)=>({id:uid(),mine:false,photos:[],booked:null,status:'new',seen:{client:99,pro:0},...o,msgs:msgs.map((m,i)=>({t:t+i*6e5,...m}))});
+ return{off:[w[2]+'|8',w[2]+'|10'],jobs:[
+  job({name:'Priya Shah',trade:'carpentry',task:'Doors',slots:[w[1]+'|8',w[1]+'|10',w[3]+'|13'],where:'Indoors',place:'House',address:'18 Alder Street',note:'Two bedroom doors stick at the top and won’t latch.'},[{by:'client',text:'Hi, both doors are the original solid wood ones. Can they be planed, or do I need new ones?'}]),
+  job({name:'Marcus Bell',trade:'masonry',task:'Repointing',slots:[w[0]+'|10',w[4]+'|8'],where:'Outdoors',place:'House',address:'402 Quarry Road',note:'Mortar is crumbling on the front steps, about 2 metres.',booked:w[0]+'|10',status:'booked',seen:{client:99,pro:3}},[{by:'client',text:'The steps face the street, and you can park in the driveway.'},{by:'pro',text:'Thanks, I’ll bring a mortar sample to match the colour.'},{by:'sys',text:'Booked for '+slotName(w[0]+'|10')}])]};
+}
+const load=(s,k)=>{try{return JSON.parse(s().getItem(k))}catch{return null}};
+const put=(s,k,v)=>{try{s().setItem(k,JSON.stringify(v));return true}catch{return false}};
+const L=()=>localStorage,T=()=>sessionStorage;
+let D=load(L,'bookjob-data')||sample();
+let U={role:'client',view:'home',job:null,day:null,draft:blank(),typed:{},offer:false,...load(T,'bookjob-ui')};
+put(L,'bookjob-data',D);
+const keepUI=()=>put(T,'bookjob-ui',U);
+const save=()=>{const ok=put(L,'bookjob-data',D);if(!ok)toast('This browser’s test storage is full or blocked. Newest changes may be lost when you close the page.');return ok};
+let tt;const toast=s=>{$('toast').textContent=s;clearTimeout(tt);tt=setTimeout(()=>$('toast').textContent='',5000)};
+
+const live=()=>D.jobs.filter(j=>j.status!=='cancelled');
+const bookedAt=k=>live().find(j=>j.booked===k);
+const taken=(k,except)=>{const b=bookedAt(k);return D.off.includes(k)||sunday(k)||date(k)<new Date()||!!(b&&b.id!==except)};
+const mine=()=>D.jobs.filter(j=>U.role==='pro'||j.mine);
+const unread=j=>j.msgs.slice(j.seen[U.role]).filter(m=>m.by!==U.role).length;
+const on=b=>`aria-pressed="${!!b}"`;
+const btn=(a,v,label,x='')=>`<button data-a="${a}" data-v="${esc(v)}" ${x}>${label}</button>`;
+
+const tape=(count)=>`<div class="tape" role="group" aria-label="Pick a day">${days().map(d=>{const full=HRS.every(h=>taken(d+'|'+h,U.job)),c=count?count(d):0;
+ return btn('day',d,`${date(d).toLocaleDateString('en',{weekday:'short'})}<b>${date(d).getDate()}</b>${date(d).toLocaleDateString('en',{month:'short'})}<i>${full?'Full':c?c+' picked':''}</i>`,`${on(U.day===d)} ${full?'disabled':''}`)}).join('')}</div>`;
+const firstFree=()=>days().find(d=>HRS.some(h=>!taken(d+'|'+h,U.job)))||days()[0];
+const choices=(a,list,cur)=>`<div class="row">${list.map(x=>btn(a,x,x,`class="pick" ${on(x===cur)}`)).join('')}</div>`;
+const pics=(list,del)=>list.length?`<div class="pics">${list.map((p,i)=>`<div><img src="${esc(p)}" alt="Job photo ${i+1}">${del?btn('unpic',i,'×',`aria-label="Remove photo ${i+1}"`):''}</div>`).join('')}</div>`:'';
+
+const V={
+ home:()=>`<h1 tabindex="-1">What do you need done?</h1><p class="mute">Pick a trade to start booking.</p><div class="trades">${Object.entries(TRADES).map(([k,t])=>btn('trade',k,`<svg viewBox="0 0 400 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${t.art}</svg><span>${t.name}</span>`)).join('')}</div>`,
+ tasks:()=>`<h1 tabindex="-1">${TRADES[U.draft.trade].name}</h1><p class="mute">Which job is it?</p><div class="tasks">${TRADES[U.draft.trade].tasks.map(t=>btn('task',t,t,`class="pick" ${on(t===U.draft.task)}`)).join('')}</div><div class="end">${btn('go','home','Back','class="text"')}</div>`,
+ times:()=>{const s=U.draft.slots;U.day??=firstFree();return`<h1 tabindex="-1">When are you available?</h1><p class="mute">Tap every time that works. Your tradesperson will confirm one of them.</p>${tape(d=>s.filter(k=>k.startsWith(d)).length)}
+  <h2>${esc(dayName(U.day))}</h2><div class="slots">${HRS.map(h=>{const k=U.day+'|'+h;return btn('slot',k,SLOT[h],`class="pick" ${on(s.includes(k))} ${taken(k)?'disabled':''}`)}).join('')}</div>
+  <p style="margin-top:18px">${s.length?'You’re free: '+s.map(slotName).map(esc).join('; '):'No times picked yet.'}</p><div class="end">${btn('go','details','Next: photos and details',`class="go" ${s.length?'':'disabled'}`)}${btn('go','tasks','Back','class="text"')}</div>`},
+ details:()=>{const d=U.draft;return`<h1 tabindex="-1">Show us the job</h1><p class="mute">${esc(TRADES[d.trade].name)}: ${esc(d.task)}</p>
+  <h2>Photos</h2><label class="file">Add photos<input type="file" id="photos" accept="image/*" multiple></label> <span class="mute small">Up to 6</span>${pics(d.photos,true)}
+  <fieldset><legend>Where is the work?</legend>${choices('where',['Indoors','Outdoors','Both'],d.where)}</fieldset>
+  <fieldset><legend>What kind of place?</legend>${choices('place',['House','Apartment','Business','New build'],d.place)}</fieldset>
+  <label for="note">What needs to be done?</label><textarea id="note" data-d="note" rows="3" maxlength="1500">${esc(d.note)}</textarea>
+  <div class="two"><div><label for="name">Your name</label><input id="name" data-d="name" autocomplete="name" maxlength="80" value="${esc(d.name)}"></div><div><label for="address">Job address</label><input id="address" data-d="address" autocomplete="street-address" maxlength="160" value="${esc(d.address)}"></div></div>
+  <div class="end">${btn('submit','','Send request','class="go"')}${btn('go','times','Back','class="text"')}</div>`},
+ list:()=>{const js=[...mine()].sort((a,b)=>b.msgs.at(-1).t-a.msgs.at(-1).t),pro=U.role==='pro';return`<h1 tabindex="-1">${pro?'Requests':'My bookings'}</h1>${js.length?`<div class="list">${js.map(j=>{const n=unread(j),m=j.msgs.at(-1);return btn('open',j.id,`<span>${esc(pro?j.name:TRADES[j.trade].name)}: ${esc(j.task)}${n?`<span class="n">${n}<span hidden> unread</span></span>`:''}</span><span class="tag ${j.status}">${{new:pro?'Needs a time':'Waiting',booked:'Booked',cancelled:'Cancelled'}[j.status]}</span><small>${esc(j.booked?slotName(j.booked):m.text||(m.offer?'Suggested '+slotName(m.offer):'Photo'))}</small>`)}).join('')}</div>`:`<p class="mute">Nothing booked yet.</p>${btn('go','home','Book a job','class="go"')}`}`},
+ chat:()=>{const j=D.jobs.find(x=>x.id===U.job),pro=U.role==='pro',open=j.status!=='cancelled',lastOffer=j.msgs.findLastIndex(m=>m.offer);
+  const free=j.slots.filter(k=>!taken(k,j.id)&&k!==j.booked);
+  return`${btn('go','list',pro?'All requests':'All bookings','class="text"')}<h1 tabindex="-1">${esc(pro?j.name:j.task)}</h1><div class="chat" style="margin-top:18px"><section>
+  <dl><dt>Job</dt><dd>${esc(TRADES[j.trade].name)}: ${esc(j.task)}</dd><dt>Setting</dt><dd>${esc(j.where)}, ${esc(j.place.toLowerCase())}</dd><dt>Address</dt><dd>${esc(j.address)}</dd><dt>Details</dt><dd>${esc(j.note)}</dd><dt>Photos</dt><dd>${pics(j.photos)||'None added'}</dd><dt>Client is free</dt><dd>${j.slots.map(k=>esc(slotName(k))).join('<br>')}</dd></dl>
+  ${open?`<p style="margin-top:14px">${btn('cancel',j.id,U.sure===j.id?'Tap again to cancel it':'Cancel this job','class="text"')}</p>`:''}</section><div>
+  ${j.booked?`<div class="status">Booked: ${esc(slotName(j.booked))}</div>`:open?'':'<div class="status">This job was cancelled</div>'}
+  <div class="log" id="log" tabindex="0" aria-label="Messages">${j.msgs.map((m,i)=>m.by==='sys'?`<div class="m sys">${esc(m.text)}</div>`:`<div class="m ${m.by===U.role?'me':''}">${m.photo?`<img src="${esc(m.photo)}" alt="Photo sent in chat">`:''}${m.offer?`How about ${esc(slotName(m.offer))}?`:esc(m.text)}${m.offer&&i===lastOffer&&m.by!==U.role&&open&&j.booked!==m.offer?'<br>'+(taken(m.offer,j.id)?'<em>No longer available</em>':btn('book',m.offer,'Accept this time')):''}<time>${new Date(m.t).toLocaleString('en',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</time></div>`).join('')}</div>
+  ${open?`<form class="send" id="send"><label class="file">Photo<input type="file" id="chatpic" accept="image/*" aria-label="Send a photo"></label><input id="msg" aria-label="Message" placeholder="Message" autocomplete="off" maxlength="1500" value="${esc(U.typed[j.id]||'')}"><button class="go">Send</button></form>
+  <div class="offer"><h3>${j.booked?'Need to move it?':pro?'Book one of their times':'Suggest a different time'}</h3>${pro&&free.length?`<div class="row">${free.map(k=>btn('book',k,esc(slotName(k)),'class="go"')).join('')}</div>`:pro&&!j.booked?'<p>None of their times are open any more. Suggest another.</p>':''}
+  ${U.offer?(U.day??=firstFree(),`<div style="margin-top:14px">${tape()}</div><div class="slots">${HRS.map(h=>{const k=U.day+'|'+h;return btn('offer',k,SLOT[h],`${taken(k,j.id)||k===j.booked?'disabled':''} style="background:var(--bg)"`)}).join('')}</div>`):btn('showoffer','','Suggest another time','class="text"')}</div>`:''}</div></div>`},
+ week:()=>`<h1 tabindex="-1">My schedule</h1><p class="mute">Tap an open time to block it so clients can’t pick it. Tap a booking to open the chat.</p><div class="week">${days().map(d=>`<div><span class="big"><b>${date(d).toLocaleDateString('en',{weekday:'short'})}</b><br>${date(d).toLocaleDateString('en',{month:'short',day:'numeric'})}</span>${sunday(d)?'<span class="mute" style="grid-column:2/6">Closed Sundays</span>':HRS.map(h=>{const k=d+'|'+h,b=bookedAt(k),off=D.off.includes(k);return b?btn('open',b.id,esc(b.name.split(' ')[0])+'<br>'+esc(b.task),`class="bk" aria-label="${esc(slotName(k)+', '+b.name+', '+b.task)}"`):btn('block',k,off?'Blocked':SLOT[h],`class="${off?'off':''}" ${on(off)} aria-label="${esc(slotName(k))}, block"`)}).join('')}</div>`).join('')}</div>`
+};
+function render(move){
+ if(U.view==='chat'&&!mine().some(j=>j.id===U.job))U.view='list';
+ if(U.view==='chat'){const j=D.jobs.find(x=>x.id===U.job);if(j.seen[U.role]!==j.msgs.length){j.seen[U.role]=j.msgs.length;save()}}
+ const a=document.activeElement,key=a?.id?'#'+a.id:a?.dataset?.a?`[data-a="${a.dataset.a}"][data-v="${CSS.escape(a.dataset.v)}"]`:'',sel=a?.id==='msg'?a.selectionStart:null,sx=document.querySelector('.tape')?.scrollLeft||0;
+ const n=mine().reduce((s,j)=>s+unread(j),0),badge=n?`<span class="n">${n}</span>`:'';
+ const tabs=U.role==='pro'?[['list','Requests'+badge],['week','Schedule']]:[['home','Book'],['list','My bookings'+badge]];
+ const cur=U.view==='chat'?'list':['tasks','times','details'].includes(U.view)?'home':U.view;
+ $('app').innerHTML=`<nav aria-label="Sections">${tabs.map(([v,l])=>btn('go',v,l,on(v===cur))).join('')}</nav>`+V[U.view]();
+ for(const r of['client','pro'])$('r-'+r).setAttribute('aria-pressed',U.role===r);
+ const tp=document.querySelector('.tape');if(tp)tp.scrollLeft=sx;
+ const log=$('log');if(log)log.scrollTop=log.scrollHeight;
+ if(move){scrollTo(0,0);document.querySelector('h1').focus({preventScroll:true})}
+ else if(key){const e=document.querySelector(key);e?.focus({preventScroll:true});if(sel!==null&&e)e.setSelectionRange(sel,sel)}
+ keepUI();
+}
+const go=v=>{$("toast").textContent="";U.view=v;U.offer=false;U.day=null;U.sure=null;render(true)};
+const job=()=>D.jobs.find(j=>j.id===U.job);
+const say=(j,m)=>{j.msgs.push({t:Date.now(),by:U.role,...m});j.seen[U.role]=j.msgs.length;const ok=save();render();return ok};
+const A={
+ role:v=>{U.role=v;go(v==='pro'?'list':'home')},go,
+ trade:v=>{if(U.draft.trade!==v)U.draft.task='';U.draft.trade=v;go('tasks')},
+ task:v=>{U.draft.task=v;go('times')},
+ day:v=>{U.day=v;render()},
+ slot:v=>{const s=U.draft.slots,i=s.indexOf(v);i<0?s.push(v):s.splice(i,1);s.sort((a,b)=>a.slice(0,10).localeCompare(b.slice(0,10))||a.split('|')[1]-b.split('|')[1]);render()},
+ where:v=>{U.draft.where=v;render()},place:v=>{U.draft.place=v;render()},
+ unpic:v=>{U.draft.photos.splice(v,1);render()},
+ submit:()=>{const d=U.draft;for(const[k,l]of[['note','what needs to be done'],['name','your name'],['address','the job address']])if(!d[k].trim()){toast('Please add '+l+'.');$(k).focus();return}
+  d.slots=d.slots.filter(k=>!taken(k));if(!d.slots.length){go("times");return toast("Those times were just taken. Please pick another.")}
+  const j={...d,id:uid(),mine:true,booked:null,status:'new',seen:{client:1,pro:0},msgs:[{t:Date.now(),by:'sys',text:'Request sent. Use this chat to agree on a time.'}]};
+  j.seen.pro=0;D.jobs.push(j);if(!save()){D.jobs.pop();return toast('Couldn’t save the request. Try fewer photos.')}
+  U.draft={...blank(),name:d.name,address:d.address};U.job=j.id;go('chat')},
+ open:v=>{U.job=v;go('chat')},
+ showoffer:()=>{U.offer=true;render()},
+ offer:v=>{if(taken(v,U.job))return render();U.offer=false;say(job(),{offer:v})},
+ book:v=>{const j=job();if(taken(v,j.id)){toast('That time is no longer open.');return render()}const moved=j.booked;j.booked=v;j.status='booked';U.offer=false;say(j,{by:'sys',text:(moved?'Moved to ':'Booked for ')+slotName(v)})},
+ cancel:()=>{const j=job();if(U.sure!==j.id){U.sure=j.id;return render()}U.sure=null;j.status='cancelled';j.booked=null;say(j,{by:'sys',text:'Job cancelled by '+(U.role==='pro'?'the tradesperson':'the client')})},
+ block:v=>{const i=D.off.indexOf(v);i<0?D.off.push(v):D.off.splice(i,1);save();render()},
+ reset:()=>{const b=$('reset');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to erase and reset';setTimeout(()=>{delete b.dataset.sure;b.textContent='Reset test data'},4000);return}
+  D=sample();save();U={role:U.role,view:'home',job:null,day:null,draft:blank(),typed:{},offer:false};go(U.role==='pro'?'list':'home')}
+};
+const shrink=f=>new Promise((ok,no)=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{const s=Math.min(1,900/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.7))};i.onerror=()=>{URL.revokeObjectURL(u);no()};i.src=u});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset.v)});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset.d)U.draft[t.dataset.d]=t.value;else if(t.id==='msg')U.typed[U.job]=t.value;else return;keepUI()});
+document.addEventListener('change',async e=>{const t=e.target;if(t.type!=='file')return;const files=[...t.files],id=U.job,chat=t.id==='chatpic',d=U.draft;t.value='';
+ if(!chat&&d.photos.length+files.length>6)toast('You can add up to 6 photos.');
+ for(const f of files){try{const p=await shrink(f);if(chat){const j=D.jobs.find(x=>x.id===id);if(j&&!say(j,{photo:p,text:''})){j.msgs.pop();render()}}else if(d.photos.length<6){d.photos.push(p);render()}}catch{toast('Couldn’t open '+f.name+'. Try a JPG or PNG.')}}});
+document.addEventListener('submit',e=>{e.preventDefault();const s=$('msg').value.trim();if(!s)return;U.typed[U.job]='';$('msg').value='';say(job(),{text:s});$('msg').focus()});
+addEventListener('storage',e=>{if(e.key==='bookjob-data'&&e.newValue){D=JSON.parse(e.newValue);render()}});
+render();
+}
+</script></body></html>
