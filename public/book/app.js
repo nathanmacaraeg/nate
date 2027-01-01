@@ -130,7 +130,7 @@ const week=d=>{const bs=D.jobs.filter(j=>j.status==='booked'&&j.booked.startsWit
 const slide=p=>`<figure style="aspect-ratio:${p.w}/${p.h}">${p.video?`<video controls muted playsinline preload="none" poster="${p.src}" src="${p.video}" aria-label="${esc(p.alt)}"></video>`:`<img src="${p.src}" width="${p.w}" height="${p.h}" alt="${esc(p.alt)}" decoding="async">`}</figure>`;
 const named=p=>p.title+(p.place?', '+p.place:'');
 const like=()=>{const ps=C.projects.filter(p=>p.trade===U.draft.trade&&p.task===U.draft.task);return ps.length?`<p style="margin:14px 0 6px">My recent work: ${ps.map(p=>esc(named(p))).join(' · ')}</p><div class="strip" tabindex="0" role="group" aria-label="Recent work">${ps.flatMap(p=>p.photos).filter(x=>!x.video).map(x=>`<img src="${x.src}" alt="${esc(x.alt)}" width="${x.w}" height="${x.h}">`).join('')}</div>`:''};
-const heroPics=()=>C.hero.flatMap(n=>C.projects.flatMap(p=>p.photos.filter(x=>x.src===`work/${n}.webp`).map(x=>({...x,cap:named(p)}))));
+const heroPics=()=>{const all=C.projects.flatMap(p=>p.photos.filter(x=>!x.video).map(x=>({...x,cap:named(p)}))),rank=x=>{const i=C.hero.indexOf(x.src.slice(5,-5));return i<0?999:i};return all.sort((a,b)=>rank(a)-rank(b))};
 // Fades through the photos at the top. Each one loads just before it's needed.
 let showTimer,paused=null;
 const runShow=()=>{clearInterval(showTimer);const box=$('show');if(!box)return;
@@ -146,7 +146,7 @@ const runShow=()=>{clearInterval(showTimer);const box=$('show');if(!box)return;
   at=n;$('cap').textContent=caps[n].cap;ready((n+1)%f.length)},4500)};
 const home=()=>{const m=C.person;return`<section class="hero"><div><h1 tabindex="-1">${esc(m.name)}</h1><p>${esc(m.role)}</p><div class="row">${btn('go','book','Book now','class="go cta"')}<a href="#work" data-jump="work">See my work</a></div></div><div class="show" id="show" role="group" aria-label="Slideshow of recent work">${heroPics().map((x,i)=>`<img ${i?'data-src':'fetchpriority="high" class="on" src'}="${x.src}" alt="${esc(x.alt)}" ${i?'aria-hidden="true"':''}>`).join('')}<p id="cap">${esc(heroPics()[0].cap)}</p>${btn('pause','','Pause','id="pause"')}</div></section>
  <div id="work">${C.projects.map((p,i)=>`<section class="project" aria-label="${esc(p.title)}"><div class="wrap head"><div><h2>${esc(p.title)}</h2>${p.place?`<p>${esc(p.place)}</p>`:''}</div><div class="row"><span class="count" aria-live="polite">1 of ${p.photos.length}</span>${btn('slide',i+',-1','←','aria-label="Previous photo"')}${btn('slide',i+',1','→','aria-label="Next photo"')}</div></div>
-  <div class="reel" data-reel="${i}" tabindex="0" role="group" aria-label="Project photos, swipe to see more">${p.photos.map(slide).join('')}</div><div class="wrap">${btn('like',i,esc(p.button),'class="go cta"')}</div></section>`).join('')}</div>
+  <div class="reel${p.photos.every(x=>x.h>x.w)?' tall':''}" data-reel="${i}" tabindex="0" role="group" aria-label="Project photos, swipe to see more">${p.photos.map(slide).join('')}</div><div class="wrap">${btn('like',i,esc(p.button),'class="go cta"')}</div></section>`).join('')}</div>
  <section class="wrap about"><div><h2>About me</h2>${m.about.map(t=>`<p>${esc(t)}</p>`).join('')}</div><div><h2>What you can expect</h2><dl>${m.values.map(([t,d])=>`<div><dt>${esc(t)}</dt><dd>${esc(d)}</dd></div>`).join('')}</dl></div></section>
  <section class="closing"><div class="wrap"><h2>Ready to start your project?</h2>${btn('go','book','Book now','class="go"')}</div></section>`};
 // Highlights whichever photo is in the middle and keeps the counter right.

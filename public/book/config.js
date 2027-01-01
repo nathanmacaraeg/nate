@@ -25,8 +25,8 @@ window.BOOK={
    ['Clear pricing','Every job is priced by quote, so you know the cost before you agree.'],
    ['Direct contact','Your questions come straight to me, by chat or email.']]
  },
- // Photos that fade through the top of the homepage, in order. Each must be in a project below.
- hero:['wall-panels','patio-fireplace','firewood-front','stair-baseboard','patio-ceiling','firewood-angle','landing-baseboard','stair-nosing','stair-corner'],
+ // Every project photo fades through the top of the homepage. These go first, in this order; the rest follow.
+ hero:['wall-panels','patio-fireplace','trim-built-ins','firewood-front','stair-baseboard','trim-feature-wall','patio-ceiling','trim-stairway','firewood-angle','landing-baseboard','stair-nosing','stair-corner'],
  // Each project links to booking the same kind of job. trade and task must match the names used on the booking page.
  projects:[{
   title:'Full house trim work',place:'Mississauga',trade:'carpentry',task:'Trim and baseboards',button:'Click here to book trim work',
@@ -48,5 +48,11 @@ window.BOOK={
   photos:[
    {src:'work/patio-fireplace.webp',w:1400,h:1054,alt:'Covered patio with a cedar plank ceiling, a cedar-framed TV recess and a stone fireplace'},
    {src:'work/patio-ceiling.webp',w:1400,h:1213,alt:'Cedar plank ceiling and square posts on the covered patio, looking out to the garden'}]
+ },{
+  title:'Trim and framing',place:'',trade:'carpentry',task:'Trim and baseboards',button:'Click here to book trim work',
+  photos:[
+   {src:'work/trim-built-ins.webp',w:1055,h:1400,alt:'Built-in shelving around a fireplace under a coffered ceiling'},
+   {src:'work/trim-feature-wall.webp',w:1055,h:1400,alt:'Geometric trim feature wall and beamed ceiling'},
+   {src:'work/trim-stairway.webp',w:1055,h:1400,alt:'White wall paneling and chair rail following a staircase down'}]
  }]
 };
