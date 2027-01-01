@@ -62,3 +62,8 @@ footer{max-width:1040px;margin:auto;padding:16px;border-top:1px solid var(--line
 .login{max-width:380px}.login .go{margin-top:20px;width:100%}.link{overflow-wrap:anywhere}
 .end a,.contact a{color:inherit;display:inline-flex;align-items:center;min-height:44px;margin-right:16px}
 img[data-p]:not([src]){background:var(--soft);min-width:104px;min-height:104px}
+.step{display:flex;gap:8px;max-width:260px}.step button{width:56px;font-size:24px;padding:0}.step input{text-align:center;font-size:20px}
+.quote{margin-top:16px}.quote b{display:block;font-size:26px;font-weight:400;line-height:1.2}
+.add{display:flex;gap:10px;align-items:end}.add>div{flex:0 1 220px}.add label{margin-top:12px}
+.tasks small{display:block;font-size:15px;color:var(--mute)}.tasks [aria-pressed=true] small{color:inherit}
+.week>div{gap:3px}.week button{overflow-wrap:anywhere}

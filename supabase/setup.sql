@@ -10,6 +10,7 @@ create table if not exists public.jobs(
   seen_pro bigint not null default 0, seen_client bigint not null default 0,
   created_at timestamptz not null default now());
 alter table public.jobs add column if not exists title text not null default '' check (length(title)<=120);
+alter table public.jobs add column if not exists hours numeric(4,1) not null default 2 check (hours between 0.5 and 12);
 create unique index if not exists one_job_per_slot on public.jobs(booked) where status='booked';
 create table if not exists public.photos(
   id uuid primary key default gen_random_uuid(), job_id uuid not null references public.jobs(id) on delete cascade,
@@ -44,10 +45,30 @@ end $$;
 
 create or replace function public.bk_check_slot(p_slot text) returns void language plpgsql stable set search_path='' as $$
 begin
-  if p_slot is null or p_slot !~ '^\d{4}-\d{2}-\d{2}\|([6-9]|1[0-9]|20)$' then raise exception 'That time is not valid.'; end if;
+  if p_slot is null or p_slot !~ '^\d{4}-\d{2}-\d{2}\|([6-9]|1[0-9]|20)(\.5)?$' then raise exception 'That time is not valid.'; end if;
   if left(p_slot,10)::date < current_date or left(p_slot,10)::date > current_date+60 or extract(dow from left(p_slot,10)::date)=0
     then raise exception 'That time is not open.'; end if;
 end $$;
+
+-- A slot is 'YYYY-MM-DD|start', where start is an hour like 9 or 9.5. A blocked slot is one hour long.
+create or replace function public.bk_from(p_slot text) returns numeric language sql immutable set search_path='' as $$ select split_part(p_slot,'|',2)::numeric $$;
+
+-- Locks the day so two bookings can't land on overlapping times at once, then checks it.
+create or replace function public.bk_need_free(p_slot text,p_hours numeric,p_except uuid) returns void language plpgsql security definer set search_path='' as $$
+begin
+  perform public.bk_check_slot(p_slot);
+  perform pg_advisory_xact_lock(hashtext('booking '||left(p_slot,10)));
+  if exists(select 1 from public.off_slots o where left(o.slot,10)=left(p_slot,10)
+      and public.bk_from(o.slot)<public.bk_from(p_slot)+p_hours and public.bk_from(o.slot)+1>public.bk_from(p_slot))
+    or exists(select 1 from public.jobs b where b.status='booked' and b.id is distinct from p_except and left(b.booked,10)=left(p_slot,10)
+      and public.bk_from(b.booked)<public.bk_from(p_slot)+p_hours and public.bk_from(b.booked)+b.hours>public.bk_from(p_slot))
+    then raise exception 'That time is no longer open.'; end if;
+end $$;
+
+-- Taken times only. No names or job details.
+create or replace function public.availability() returns jsonb language sql stable security definer set search_path='' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('d',left(s,10),'from',public.bk_from(s),'to',public.bk_from(s)+h)),'[]')
+  from (select slot s,1 h from public.off_slots union all select booked,hours from public.jobs where status='booked') x $$;
 
 create or replace function public.bk_json(j public.jobs) returns jsonb language sql stable security definer set search_path='' as $$
   select to_jsonb(j)||jsonb_build_object(
@@ -67,8 +88,16 @@ begin
     'jobs',(select coalesce(jsonb_agg(public.bk_json(j)),'[]') from (select * from public.jobs order by created_at desc limit 200) j));
 end $$;
 
+create or replace function public.bk_hours(p jsonb) returns numeric language plpgsql immutable set search_path='' as $$
+declare h numeric:=2;
+begin
+  if jsonb_typeof(p->'hours')='number' then h:=round((p->>'hours')::numeric*2)/2; end if;
+  if h<0.5 or h>12 then raise exception 'Please check the number of hours.'; end if;
+  return h;
+end $$;
+
 create or replace function public.create_job(p_token uuid,p jsonb) returns uuid language plpgsql security definer set search_path='' as $$
-declare v_id uuid; v_slots text[]; s text; k text;
+declare v_id uuid; v_slots text[]; s text; k text; v_h numeric:=public.bk_hours(p);
 begin
   select id into v_id from public.jobs where token=p_token;
   if found then return v_id; end if;  -- a retry after a dropped connection
@@ -80,8 +109,8 @@ begin
   if coalesce(array_length(v_slots,1),0) not between 1 and 60 then raise exception 'Please pick at least one time.'; end if;
   foreach s in array v_slots loop perform public.bk_check_slot(s); end loop;
   if jsonb_array_length(coalesce(p->'photos','[]'))>6 then raise exception 'You can add up to 6 photos.'; end if;
-  insert into public.jobs(title,token,name,phone,trade,task,slots,setting,place,address,note)
-    values(left(coalesce(trim(p->>'title'),''),120),p_token,p->>'name',p->>'phone',p->>'trade',p->>'task',v_slots,p->>'setting',p->>'place',p->>'address',p->>'note') returning id into v_id;
+  insert into public.jobs(hours,title,token,name,phone,trade,task,slots,setting,place,address,note)
+    values(v_h,left(coalesce(trim(p->>'title'),''),120),p_token,p->>'name',p->>'phone',p->>'trade',p->>'task',v_slots,p->>'setting',p->>'place',p->>'address',p->>'note') returning id into v_id;
   insert into public.photos(job_id,data) select v_id,x from jsonb_array_elements_text(coalesce(p->'photos','[]')) x;
   insert into public.messages(job_id,sender,body) values(v_id,'sys','Request sent. Use this chat to agree on a time.');
   return v_id;
@@ -89,7 +118,7 @@ end $$;
 
 -- The owner adds a job they arranged themselves. It is booked straight away.
 create or replace function public.owner_add_job(p_token uuid,p jsonb,p_slot text,p_label text) returns uuid language plpgsql security definer set search_path='' as $$
-declare v_id uuid; v_msg bigint; k text;
+declare v_id uuid; v_msg bigint; k text; v_h numeric:=public.bk_hours(p);
 begin
   if not public.bk_is_owner() then raise exception 'This login is not set up as the owner.'; end if;
   select id into v_id from public.jobs where token=p_token;
@@ -97,12 +126,9 @@ begin
   foreach k in array array['title','name','trade','task','address'] loop
     if coalesce(trim(p->>k),'')='' or length(p->>k)>200 then raise exception 'Please fill in the title, service, name and address.'; end if;
   end loop;
-  perform public.bk_check_slot(p_slot);
-  if exists(select 1 from public.off_slots where slot=p_slot) then raise exception 'You blocked that time. Unblock it in your schedule first.'; end if;
-  begin
-    insert into public.jobs(title,token,name,phone,trade,task,slots,setting,place,address,note,booked,status)
-      values(left(trim(p->>'title'),120),p_token,p->>'name',left(coalesce(p->>'phone',''),30),p->>'trade',p->>'task',array[p_slot],'','',p->>'address',left(coalesce(p->>'note',''),1500),p_slot,'booked') returning id into v_id;
-  exception when unique_violation then raise exception 'You already have a job booked then.'; end;
+  perform public.bk_need_free(p_slot,v_h,null);
+    insert into public.jobs(hours,title,token,name,phone,trade,task,slots,setting,place,address,note,booked,status)
+      values(v_h,left(trim(p->>'title'),120),p_token,p->>'name',left(coalesce(p->>'phone',''),30),p->>'trade',p->>'task',array[p_slot],'','',p->>'address',left(coalesce(p->>'note',''),1500),p_slot,'booked') returning id into v_id;
   insert into public.messages(job_id,sender,body) values(v_id,'sys','Booked for '||left(p_label,60)) returning id into v_msg;
   update public.jobs set seen_pro=v_msg where id=v_id;
   return v_id;
@@ -118,8 +144,7 @@ begin
   if (select count(*) from public.messages where job_id=p_job)>=500 then raise exception 'This chat is full.'; end if;
   if coalesce(trim(p_text),'')='' and p_offer is null and p_photo is null then raise exception 'Write a message first.'; end if;
   if p_offer is not null then
-    perform public.bk_check_slot(p_offer);
-    if public.busy() ? p_offer then raise exception 'That time is no longer open.'; end if;
+    perform public.bk_need_free(p_offer,(select hours from public.jobs where id=p_job),p_job);
   end if;
   if p_photo is not null then
     if (select count(*) from public.photos where job_id=p_job)>=30 then raise exception 'This job already has 30 photos.'; end if;
@@ -134,13 +159,11 @@ declare r text:=public.bk_role(p_job,p_token); j public.jobs; last public.messag
 begin
   select * into j from public.jobs where id=p_job for update;
   if j.status='cancelled' then raise exception 'This job was cancelled.'; end if;
-  perform public.bk_check_slot(p_slot);
   select * into last from public.messages where job_id=p_job and offer is not null order by id desc limit 1;
   if not ((last.offer is not distinct from p_slot and last.sender<>r) or (r='pro' and p_slot=any(j.slots)))
     then raise exception 'That suggestion has changed. Please check the chat.'; end if;
-  if exists(select 1 from public.off_slots where slot=p_slot) then raise exception 'That time is no longer open.'; end if;
-  begin update public.jobs set booked=p_slot,status='booked' where id=p_job;
-  exception when unique_violation then raise exception 'That time was just taken.'; end;
+  perform public.bk_need_free(p_slot,j.hours,p_job);
+  update public.jobs set booked=p_slot,status='booked' where id=p_job;
   insert into public.messages(job_id,sender,body) values(p_job,'sys',(case when j.booked is null then 'Booked for ' else 'Moved to ' end)||left(p_label,60));
 end $$;
 
@@ -164,9 +187,9 @@ begin
   else delete from public.off_slots where slot=p_slot; end if;
 end $$;
 
-revoke execute on function public.bk_is_owner(),public.bk_role(uuid,uuid),public.bk_check_slot(text),public.bk_json(public.jobs) from public,anon,authenticated;
+revoke execute on function public.bk_is_owner(),public.bk_role(uuid,uuid),public.bk_check_slot(text),public.bk_from(text),public.bk_need_free(text,numeric,uuid),public.bk_hours(jsonb),public.bk_json(public.jobs) from public,anon,authenticated;
 revoke execute on function public.owner_add_job(uuid,jsonb,text,text),public.all_jobs(),public.block_slot(text,boolean) from public,anon;
-grant execute on function public.busy(),public.my_jobs(uuid[]),public.create_job(uuid,jsonb),public.get_photo(uuid,uuid,uuid),
+grant execute on function public.busy(),public.availability(),public.my_jobs(uuid[]),public.create_job(uuid,jsonb),public.get_photo(uuid,uuid,uuid),
   public.send_message(uuid,uuid,text,text,text),public.book_slot(uuid,uuid,text,text),public.cancel_job(uuid,uuid),public.mark_seen(uuid,uuid,bigint) to anon,authenticated;
 grant execute on function public.owner_add_job(uuid,jsonb,text,text),public.all_jobs(),public.block_slot(text,boolean) to authenticated;
 notify pgrst,'reload schema';
