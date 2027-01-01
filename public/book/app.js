@@ -129,10 +129,24 @@ const week=d=>{const bs=D.jobs.filter(j=>j.status==='booked'&&j.booked.startsWit
  return o};
 const slide=p=>`<figure style="aspect-ratio:${p.w}/${p.h}">${p.video?`<video controls muted playsinline preload="none" poster="${p.src}" src="${p.video}" aria-label="${esc(p.alt)}"></video>`:`<img src="${p.src}" width="${p.w}" height="${p.h}" alt="${esc(p.alt)}" decoding="async">`}</figure>`;
 const like=()=>{const p=C.projects.find(p=>p.trade===U.draft.trade&&p.task===U.draft.task);return p?`<p style="margin:14px 0 6px">My recent work: ${esc(p.title.toLowerCase())}, ${esc(p.place)}</p><div class="strip" tabindex="0" role="group" aria-label="Recent work">${p.photos.filter(x=>!x.video).map(x=>`<img src="${x.src}" alt="${esc(x.alt)}" width="${x.w}" height="${x.h}">`).join('')}</div>`:''};
-const home=()=>{const m=C.person;return`<section class="hero"><div><h1 tabindex="-1">${esc(m.name)}</h1><p>${esc(m.role)}</p><div class="row">${btn('go','book','Book now','class="go cta"')}<a href="#work" data-jump="work">See my work</a></div></div><img src="work/wall-panels.webp" width="1055" height="1400" alt="Panel moulding Chris fitted on a stairway wall" fetchpriority="high"></section>
+const heroPics=()=>C.hero.flatMap(n=>C.projects.flatMap(p=>p.photos.filter(x=>x.src===`work/${n}.webp`).map(x=>({...x,cap:`${p.title}, ${p.place}`}))));
+// Fades through the photos at the top. Each one loads just before it's needed.
+let showTimer,paused=null;
+const runShow=()=>{clearInterval(showTimer);const box=$('show');if(!box)return;
+ paused??=matchMedia('(prefers-reduced-motion:reduce)').matches;
+ const f=[...box.querySelectorAll('img')],caps=heroPics();let at=0;
+ const ready=i=>{const e=f[i];if(e.dataset.src){e.src=e.dataset.src;delete e.dataset.src}return e};
+ const label=()=>{$('pause').textContent=paused?'Play':'Pause';$('pause').setAttribute('aria-label',(paused?'Play':'Pause')+' slideshow')};label();
+ if(!paused)ready(1%f.length);
+ box.toggle=()=>{paused=!paused;label();if(!paused)ready((at+1)%f.length)};
+ showTimer=setInterval(()=>{if(!box.isConnected)return clearInterval(showTimer);if(paused||document.hidden)return;
+  const n=(at+1)%f.length,e=ready(n);if(!e.complete||!e.naturalWidth){if(e.complete)at=n;return}
+  f.forEach((x,i)=>{x.classList.toggle('on',i===n);x.classList.toggle('was',i===at);if(i===n)x.removeAttribute('aria-hidden');else x.setAttribute('aria-hidden','true')});
+  at=n;$('cap').textContent=caps[n].cap;ready((n+1)%f.length)},4500)};
+const home=()=>{const m=C.person;return`<section class="hero"><div><h1 tabindex="-1">${esc(m.name)}</h1><p>${esc(m.role)}</p><div class="row">${btn('go','book','Book now','class="go cta"')}<a href="#work" data-jump="work">See my work</a></div></div><div class="show" id="show" role="group" aria-label="Slideshow of recent work">${heroPics().map((x,i)=>`<img ${i?'data-src':'fetchpriority="high" class="on" src'}="${x.src}" alt="${esc(x.alt)}" ${i?'aria-hidden="true"':''}>`).join('')}<p id="cap">${esc(heroPics()[0].cap)}</p>${btn('pause','','Pause','id="pause"')}</div></section>
  <div id="work">${C.projects.map((p,i)=>`<section class="project" aria-label="${esc(p.title)}"><div class="wrap head"><div><h2>${esc(p.title)}</h2><p>${esc(p.place)}</p></div><div class="row"><span class="count" aria-live="polite">1 of ${p.photos.length}</span>${btn('slide',i+',-1','←','aria-label="Previous photo"')}${btn('slide',i+',1','→','aria-label="Next photo"')}</div></div>
   <div class="reel" data-reel="${i}" tabindex="0" role="group" aria-label="Project photos, swipe to see more">${p.photos.map(slide).join('')}</div><div class="wrap">${btn('like',i,esc(p.button),'class="go cta"')}</div></section>`).join('')}</div>
- <section class="wrap about"><div><h2>About me</h2>${m.about.map(t=>`<p>${esc(t)}</p>`).join('')}</div><div><h2>What you can expect</h2><dl>${m.values.map(([t,d])=>`<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join('')}</dl></div></section>
+ <section class="wrap about"><div><h2>About me</h2>${m.about.map(t=>`<p>${esc(t)}</p>`).join('')}</div><div><h2>What you can expect</h2><dl>${m.values.map(([t,d])=>`<div><dt>${esc(t)}</dt><dd>${esc(d)}</dd></div>`).join('')}</dl></div></section>
  <section class="closing"><div class="wrap"><h2>Ready to start your project?</h2>${btn('go','book','Book now','class="go"')}</div></section>`};
 // Highlights whichever photo is in the middle and keeps the counter right.
 const watchReels=()=>{for(const r of document.querySelectorAll('.reel')){const f=[...r.children],c=r.parentElement.querySelector('.count');let q=0;
@@ -197,7 +211,7 @@ function render(move,soft){
  const nav=tabs.map(([v,l])=>btn('go',v,l,on(v===cur))).join('');document.body.dataset.view=U.view;
  if(!PRO)$('nav').innerHTML=nav;
  if(soft&&U.view==='home'&&document.querySelector('.hero'))return;
- $('app').innerHTML=(PRO?`<nav aria-label="Sections">${nav}</nav>`:'')+V[U.view]();if(U.view==='home')watchReels();
+ $('app').innerHTML=(PRO?`<nav aria-label="Sections">${nav}</nav>`:'')+V[U.view]();if(U.view==='home'){watchReels();runShow()}
  const tp=document.querySelector('.tape');if(tp)tp.scrollLeft=sx;
  const log=$('log');if(log)log.scrollTop=log.scrollHeight;
  if(move){scrollTo(0,0);document.querySelector('h1').focus({preventScroll:true})}else if(key)document.querySelector(key)?.focus({preventScroll:true});
@@ -213,6 +227,7 @@ const act=async f=>{if(acting)return false;acting=true;document.body.style.curso
 const ids=j=>({p_job:j.id,p_token:tok(j)});
 const startTask=(t,k)=>{const d=U.draft;if(d.trade!==t||d.task!==k){d.trade=t;d.task=k;d.hours=guess(t,k);d.slots=d.slots.filter(x=>!taken(x,d.hours))}U.time='';go('times')};
 const A={
+ pause:()=>$('show').toggle(),
  like:v=>{const p=C.projects[v];startTask(p.trade,p.task)},
  slide:v=>{const[i,n]=v.split(',').map(Number),r=document.querySelector(`[data-reel="${i}"]`),f=r.children,e=f[Math.max(0,Math.min(f.length-1,+r.dataset.at+n))];r.scrollTo({left:e.offsetLeft-r.offsetLeft-(r.clientWidth-e.offsetWidth)/2,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})},
  go,trade:v=>{if(U.draft.trade!==v)U.draft.task='';U.draft.trade=v;go('tasks')},

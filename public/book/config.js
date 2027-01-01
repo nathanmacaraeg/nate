@@ -25,6 +25,8 @@ window.BOOK={
    ['Clear pricing','Every job is priced by quote, so you know the cost before you agree.'],
    ['Direct contact','Your questions come straight to me, by chat or email.']]
  },
+ // Photos that fade through the top of the homepage, in order. Each must be in a project below.
+ hero:['wall-panels','firewood-front','stair-baseboard','firewood-angle','landing-baseboard','stair-nosing','stair-corner'],
  // Each project links to booking the same kind of job. trade and task must match the names used on the booking page.
  projects:[{
   title:'Full house trim work',place:'Mississauga',trade:'carpentry',task:'Trim and baseboards',button:'Click here to book trim work',
