@@ -26,7 +26,7 @@ window.BOOK={
    ['Direct contact','Your questions come straight to me, by chat or email.']]
  },
  // Photos that fade through the top of the homepage, in order. Each must be in a project below.
- hero:['wall-panels','firewood-front','stair-baseboard','firewood-angle','landing-baseboard','stair-nosing','stair-corner'],
+ hero:['wall-panels','patio-fireplace','firewood-front','stair-baseboard','patio-ceiling','firewood-angle','landing-baseboard','stair-nosing','stair-corner'],
  // Each project links to booking the same kind of job. trade and task must match the names used on the booking page.
  projects:[{
   title:'Full house trim work',place:'Mississauga',trade:'carpentry',task:'Trim and baseboards',button:'Click here to book trim work',
@@ -42,5 +42,11 @@ window.BOOK={
   photos:[
    {src:'work/firewood-front.webp',w:1400,h:788,alt:'Three-bay timber firewood shelter with slatted walls, from the front'},
    {src:'work/firewood-angle.webp',w:1400,h:788,alt:'The same shelter from the side, showing the sloped roof on timber posts'}]
+ },{
+  // Add the city in place when you have it.
+  title:'Covered patio and framing',place:'',trade:'carpentry',task:'Framing',button:'Click here to book framing work',
+  photos:[
+   {src:'work/patio-fireplace.webp',w:1400,h:1054,alt:'Covered patio with a cedar plank ceiling, a cedar-framed TV recess and a stone fireplace'},
+   {src:'work/patio-ceiling.webp',w:1400,h:1213,alt:'Cedar plank ceiling and square posts on the covered patio, looking out to the garden'}]
  }]
 };
