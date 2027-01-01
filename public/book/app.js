@@ -227,6 +227,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();
  if(e.target.id==='login'){const b={email:$('email').value.trim(),password:$('pass').value};try{setAuth(await http('/auth/v1/token?grant_type=password',b));render();await pull()}catch(x){toast(x.message)}return}
  const j=job(),s=$('msg').value.trim();if(!s)return;
  if(await act(()=>rpc('send_message',{...ids(j),p_text:s}))){U.typed[j.id]='';keepUI();if($('msg')&&U.job===j.id)$('msg').value=''}$('msg')?.focus()});
+if(!PRO&&C.email){$('mail').href=`mailto:${C.email}?subject=${encodeURIComponent('Question for '+C.name)}`;$('mailtext').textContent=C.email;$('contact').hidden=false}
 if(!C.url||!C.key){$('brand').textContent=C.name;$('app').innerHTML='<h1>Almost ready</h1><p>Online booking isn’t connected yet.</p>'}
 else{linkIn();render();pull();setInterval(()=>{if(!document.hidden&&!acting)pull()},6000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});addEventListener('hashchange',()=>{linkIn();pull()})}

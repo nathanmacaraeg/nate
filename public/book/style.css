@@ -67,3 +67,5 @@ img[data-p]:not([src]){background:var(--soft);min-width:104px;min-height:104px}
 .add{display:flex;gap:10px;align-items:end}.add>div{flex:0 1 220px}.add label{margin-top:12px}
 .tasks small{display:block;font-size:15px;color:var(--mute)}.tasks [aria-pressed=true] small{color:inherit}
 .week>div{gap:3px}.week button{overflow-wrap:anywhere}
+footer[hidden]{display:none}#contact{gap:10px 16px;padding-block:22px 32px}#contact p{flex-basis:100%;margin:0}#contact span{overflow-wrap:anywhere;user-select:all}
+a.go{display:inline-flex;align-items:center;border-radius:8px;text-decoration:none}

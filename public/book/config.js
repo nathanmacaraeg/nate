@@ -1,6 +1,8 @@
 // Both Supabase values are public by design. Never put a "secret" or "service_role" key here.
 window.BOOK={
  name:'Chris Construction',
+ // Shown publicly at the bottom of the client page.
+ email:'chrisatienza31@gmail.com',
  url:'https://jgrsiwqmlgnqwqsyheax.supabase.co',
  key:'sb_publishable_4__KMgmOch4xHjHetIOhgg_1YhyZez-',
  // Working hours on a 24-hour clock: 9 am to 3 pm.
