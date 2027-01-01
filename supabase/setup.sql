@@ -9,6 +9,7 @@ create table if not exists public.jobs(
   booked text, status text not null default 'new' check (status in ('new','booked','cancelled')),
   seen_pro bigint not null default 0, seen_client bigint not null default 0,
   created_at timestamptz not null default now());
+alter table public.jobs add column if not exists title text not null default '' check (length(title)<=120);
 create unique index if not exists one_job_per_slot on public.jobs(booked) where status='booked';
 create table if not exists public.photos(
   id uuid primary key default gen_random_uuid(), job_id uuid not null references public.jobs(id) on delete cascade,
@@ -79,10 +80,31 @@ begin
   if coalesce(array_length(v_slots,1),0) not between 1 and 60 then raise exception 'Please pick at least one time.'; end if;
   foreach s in array v_slots loop perform public.bk_check_slot(s); end loop;
   if jsonb_array_length(coalesce(p->'photos','[]'))>6 then raise exception 'You can add up to 6 photos.'; end if;
-  insert into public.jobs(token,name,phone,trade,task,slots,setting,place,address,note)
-    values(p_token,p->>'name',p->>'phone',p->>'trade',p->>'task',v_slots,p->>'setting',p->>'place',p->>'address',p->>'note') returning id into v_id;
+  insert into public.jobs(title,token,name,phone,trade,task,slots,setting,place,address,note)
+    values(left(coalesce(trim(p->>'title'),''),120),p_token,p->>'name',p->>'phone',p->>'trade',p->>'task',v_slots,p->>'setting',p->>'place',p->>'address',p->>'note') returning id into v_id;
   insert into public.photos(job_id,data) select v_id,x from jsonb_array_elements_text(coalesce(p->'photos','[]')) x;
   insert into public.messages(job_id,sender,body) values(v_id,'sys','Request sent. Use this chat to agree on a time.');
+  return v_id;
+end $$;
+
+-- The owner adds a job they arranged themselves. It is booked straight away.
+create or replace function public.owner_add_job(p_token uuid,p jsonb,p_slot text,p_label text) returns uuid language plpgsql security definer set search_path='' as $$
+declare v_id uuid; v_msg bigint; k text;
+begin
+  if not public.bk_is_owner() then raise exception 'This login is not set up as the owner.'; end if;
+  select id into v_id from public.jobs where token=p_token;
+  if found then return v_id; end if;
+  foreach k in array array['title','name','trade','task','address'] loop
+    if coalesce(trim(p->>k),'')='' or length(p->>k)>200 then raise exception 'Please fill in the title, service, name and address.'; end if;
+  end loop;
+  perform public.bk_check_slot(p_slot);
+  if exists(select 1 from public.off_slots where slot=p_slot) then raise exception 'You blocked that time. Unblock it in your schedule first.'; end if;
+  begin
+    insert into public.jobs(title,token,name,phone,trade,task,slots,setting,place,address,note,booked,status)
+      values(left(trim(p->>'title'),120),p_token,p->>'name',left(coalesce(p->>'phone',''),30),p->>'trade',p->>'task',array[p_slot],'','',p->>'address',left(coalesce(p->>'note',''),1500),p_slot,'booked') returning id into v_id;
+  exception when unique_violation then raise exception 'You already have a job booked then.'; end;
+  insert into public.messages(job_id,sender,body) values(v_id,'sys','Booked for '||left(p_label,60)) returning id into v_msg;
+  update public.jobs set seen_pro=v_msg where id=v_id;
   return v_id;
 end $$;
 
@@ -143,8 +165,8 @@ begin
 end $$;
 
 revoke execute on function public.bk_is_owner(),public.bk_role(uuid,uuid),public.bk_check_slot(text),public.bk_json(public.jobs) from public,anon,authenticated;
-revoke execute on function public.all_jobs(),public.block_slot(text,boolean) from public,anon;
+revoke execute on function public.owner_add_job(uuid,jsonb,text,text),public.all_jobs(),public.block_slot(text,boolean) from public,anon;
 grant execute on function public.busy(),public.my_jobs(uuid[]),public.create_job(uuid,jsonb),public.get_photo(uuid,uuid,uuid),
   public.send_message(uuid,uuid,text,text,text),public.book_slot(uuid,uuid,text,text),public.cancel_job(uuid,uuid),public.mark_seen(uuid,uuid,bigint) to anon,authenticated;
-grant execute on function public.all_jobs(),public.block_slot(text,boolean) to authenticated;
+grant execute on function public.owner_add_job(uuid,jsonb,text,text),public.all_jobs(),public.block_slot(text,boolean) to authenticated;
 notify pgrst,'reload schema';

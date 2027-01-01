@@ -20,7 +20,7 @@ const sunday=k=>date(k).getDay()===0;
 const dayName=k=>date(k).toLocaleDateString('en',{weekday:'short',month:'short',day:'numeric'});
 const slotName=k=>k?`${dayName(k)}, ${SLOT[k.split('|')[1]]||h12(+k.split('|')[1])+' '+ampm(+k.split('|')[1])}`:'';
 const PRO=document.body.dataset.role==='pro',ME=PRO?'pro':'client',C=window.BOOK;
-const blank=()=>({trade:'',task:'',slots:[],where:'Indoors',place:'House',note:'',name:'',phone:'',address:'',photos:[],token:''});
+const blank=()=>({trade:'',task:'',slots:[],where:'Indoors',place:'House',note:'',name:'',phone:'',address:'',photos:[],token:'',title:'',date:'',hour:''});
 const load=(s,k)=>{try{return JSON.parse(s().getItem(k))}catch{return null}};
 const put=(s,k,v)=>{try{s().setItem(k,JSON.stringify(v));return true}catch{return false}};
 const L=()=>localStorage,T=()=>sessionStorage;
@@ -33,7 +33,7 @@ async function http(path,body,token){
  let r;try{r=await fetch(C.url.replace(/\/$/,'')+path,{method:'POST',headers:{apikey:C.key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)})}
  catch{throw{net:true,message:'No connection. Please check your signal and try again.'}}
  const d=await r.json().catch(()=>null);
- if(!r.ok)throw{status:r.status,message:d?.code==='P0001'?d.message:path.startsWith('/auth')&&r.status===400?'Wrong email or password.':'Something went wrong. Please try again.'};
+ if(!r.ok)throw{status:r.status,message:d?.code==='P0001'?d.message:d?.code==='PGRST202'?'The database needs the latest update. Run setup.sql in Supabase, then try again.':path.startsWith('/auth')&&r.status===400?'Wrong email or password.':'Something went wrong. Please try again.'};
  return d}
 async function rpc(name,body={}){
  if(PRO){
@@ -46,7 +46,7 @@ async function rpc(name,body={}){
 /* ---- state ---- */
 let D={jobs:[],off:[]},ready=false,problem='',last='';
 let tokens=PRO?[]:load(L,'bk-tokens')||[];
-let U={view:PRO?'list':'home',job:null,day:null,draft:blank(),typed:{},offer:false,...load(T,'bk-ui-'+ME)};
+let U={view:PRO?'list':'home',job:null,day:null,draft:blank(),typed:{},offer:false,...load(T,'bk-ui-'+ME)};U.draft={...blank(),...U.draft};
 const keepUI=()=>put(T,'bk-ui-'+ME,U);
 const addToken=t=>{if(!tokens.includes(t)){tokens=[t,...tokens].slice(0,50);put(L,'bk-tokens',tokens)}};
 const linkIn=()=>{const m=!PRO&&location.hash.match(/^#j=([0-9a-f-]{36})$/i);if(!m)return;addToken(m[1]);U.openToken=m[1];history.replaceState(null,'',location.pathname)};
@@ -77,7 +77,12 @@ const choices=(a,list,cur)=>`<div class="row">${list.map(x=>btn(a,x,x,`class="pi
 const seenPics=new Map();
 const pic=(j,id,alt)=>`<img data-p="${esc(id)}" data-j="${esc(j.id)}" alt="${alt}"${seenPics.has(id)?` src="${esc(seenPics.get(id))}"`:''}>`;
 const field=(id,label,x)=>`<div><label for="${id}">${label}</label><input id="${id}" data-d="${id}" ${x} value="${esc(U.draft[id])}"></div>`;
-const trade=t=>TRADES[t]?.name||t;
+const trade=t=>TRADES[t]?.name||t,jobName=j=>j.title||j.task;
+const ahead=n=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+n);return iso(d)};
+// Times the owner can still use on a day, today included.
+const openHours=d=>!d||sunday(d)||d<ahead(0)||d>ahead(60)?[]:HRS.filter(h=>!bookedAt(d+'|'+h)&&!D.off.includes(d+'|'+h));
+const options=(list,cur,first)=>`<option value="">${first}</option>`+list.map(([v,l])=>`<option value="${esc(v)}" ${String(v)===String(cur)?'selected':''}>${esc(l)}</option>`).join('');
+const pickr=(id,label,opts,x='')=>`<div><label for="${id}">${label}</label><select id="${id}" data-d="${id}" ${x}>${opts}</select></div>`;
 
 const P={
  state:j=>j.booked?`<div class="status">Booked: ${esc(slotName(j.booked))}</div>`:j.status==='cancelled'?'<div class="status">This job was cancelled</div>':'',
@@ -96,18 +101,24 @@ const V={
   <h2>Photos</h2><label class="file">Add photos<input type="file" id="photos" accept="image/*" multiple></label> <span class="mute small">Up to 6</span>${d.photos.length?`<div class="pics">${d.photos.map((p,i)=>`<div><img src="${esc(p)}" alt="Job photo ${i+1}">${btn('unpic',i,'×',`aria-label="Remove photo ${i+1}"`)}</div>`).join('')}</div>`:''}
   <fieldset><legend>Where is the work?</legend>${choices('where',['Indoors','Outdoors','Both'],d.where)}</fieldset>
   <fieldset><legend>What kind of place?</legend>${choices('place',['House','Apartment','Business','New build'],d.place)}</fieldset>
-  <label for="note">What needs to be done?</label><textarea id="note" data-d="note" rows="3" maxlength="1500">${esc(d.note)}</textarea>
+  ${field('title','Job title (optional)','maxlength="120" placeholder="Bedroom door won’t close"')}<label for="note">What needs to be done?</label><textarea id="note" data-d="note" rows="3" maxlength="1500">${esc(d.note)}</textarea>
   <div class="two">${field('name','Your name','autocomplete="name" maxlength="80"')}${field('phone','Mobile number','type="tel" autocomplete="tel" maxlength="30"')}${field('address','Job address','autocomplete="street-address" maxlength="160"')}</div>
   <div class="end">${btn('submit','','Send request','class="go"')}${btn('go','times','Back','class="text"')}</div>`},
- list:()=>{const js=[...D.jobs].sort((a,b)=>b.msgs.at(-1).id-a.msgs.at(-1).id);return`<h1 tabindex="-1">${PRO?'Requests':'My bookings'}</h1>${js.length?`<div class="list">${js.map(j=>{const n=unread(j),m=j.msgs.at(-1);return btn('open',j.id,`<span>${esc(PRO?j.name:trade(j.trade))}: ${esc(j.task)}${n?`<span class="n">${n}</span>`:''}</span><span class="tag ${j.status}">${{new:PRO?'Needs a time':'Waiting',booked:'Booked',cancelled:'Cancelled'}[j.status]}</span><small>${esc(j.booked?slotName(j.booked):m.text||(m.offer?'Suggested '+slotName(m.offer):'Photo'))}</small>`)}).join('')}</div>`:PRO?'<p class="mute">No requests yet. Send clients your booking link:</p><p class="link">'+esc(new URL('../book/',location.href).href)+'</p>':`<p class="mute">No bookings on this phone yet.</p>${btn('go','home','Book a job','class="go"')}`}`},
+ add:()=>{const d=U.draft,hrs=openHours(d.date);return`<h1 tabindex="-1">Add a job</h1><p class="mute">For work you’ve already arranged. It goes straight into your schedule.</p>
+  ${field('title','Title','maxlength="120"')}<label for="note">Description</label><textarea id="note" data-d="note" rows="3" maxlength="1500">${esc(d.note)}</textarea>
+  <div class="two">${pickr('trade','Service type',options(Object.entries(TRADES).map(([k,t])=>[k,t.name]),d.trade,'Choose'))}${pickr('task','Task',options((TRADES[d.trade]?.tasks||[]).map(t=>[t,t]),d.task,d.trade?'Choose':'Pick a service first'),d.trade?'':'disabled')}
+  ${field('date','Date',`type="date" min="${ahead(0)}" max="${ahead(60)}"`)}${pickr('hour','Time',options(hrs.map(h=>[h,SLOT[h]]),d.hour,!d.date?'Pick a date first':sunday(d.date)?'Closed Sundays':hrs.length?'Choose':'No open times that day'),hrs.length?'':'disabled')}
+  ${field('name','Client name','maxlength="80" autocomplete="off"')}${field('phone','Client phone (optional)','type="tel" maxlength="30" autocomplete="off"')}</div>${field('address','Address','maxlength="160" autocomplete="off"')}
+  <div class="end">${btn('addjob','','Add to schedule','class="go"')}</div>`},
+ list:()=>{const js=[...D.jobs].sort((a,b)=>b.msgs.at(-1).id-a.msgs.at(-1).id);return`<h1 tabindex="-1">${PRO?'Requests':'My bookings'}</h1>${js.length?`<div class="list">${js.map(j=>{const n=unread(j),m=j.msgs.at(-1);return btn('open',j.id,`<span>${esc(PRO?j.name:trade(j.trade))}: ${esc(jobName(j))}${n?`<span class="n">${n}</span>`:''}</span><span class="tag ${j.status}">${{new:PRO?'Needs a time':'Waiting',booked:'Booked',cancelled:'Cancelled'}[j.status]}</span><small>${esc(j.booked?slotName(j.booked):m.text||(m.offer?'Suggested '+slotName(m.offer):'Photo'))}</small>`)}).join('')}</div>`:PRO?'<p class="mute">No requests yet. Send clients your booking link:</p><p class="link">'+esc(new URL('../book/',location.href).href)+'</p>':`<p class="mute">No bookings on this phone yet.</p>${btn('go','home','Book a job','class="go"')}`}`},
  chat:()=>{const j=job(),open=j.status!=='cancelled',num=j.phone.replace(/[^\d+]/g,'');
-  return`${btn('go','list',PRO?'All requests':'All bookings','class="text"')}<h1 tabindex="-1">${esc(PRO?j.name:j.task)}</h1><div class="chat" style="margin-top:18px"><section>
-  <dl><dt>Job</dt><dd>${esc(trade(j.trade))}: ${esc(j.task)}</dd><dt>Setting</dt><dd>${esc(j.setting)}, ${esc(j.place.toLowerCase())}</dd><dt>Address</dt><dd>${esc(j.address)}</dd><dt>Phone</dt><dd>${esc(j.phone)}</dd><dt>Details</dt><dd>${esc(j.note)}</dd><dt>Photos</dt><dd>${j.photos.length?`<div class="pics">${j.photos.map((p,i)=>`<div>${pic(j,p,'Job photo '+(i+1))}</div>`).join('')}</div>`:'None added'}</dd><dt>Client is free</dt><dd>${j.slots.map(k=>esc(slotName(k))).join('<br>')}</dd></dl>
-  ${PRO?`<p class="contact" style="margin-top:10px"><a href="tel:${esc(num)}">Call</a><a href="sms:${esc(num)}?body=${encodeURIComponent('New message about your '+j.task.toLowerCase()+' job: '+linkFor(j))}">Text them the chat link</a></p>`:`<p style="margin-top:14px">${btn('copy',j.id,'Copy private link to this chat','class="text"')}<br><span class="mute small">Save it to get back here from any phone. Anyone with it can read this chat.</span></p>`}
+  return`${btn('go','list',PRO?'All requests':'All bookings','class="text"')}<h1 tabindex="-1">${esc(PRO&&!j.title?j.name:jobName(j))}</h1><div class="chat" style="margin-top:18px"><section>
+  <dl>${PRO?`<dt>Client</dt><dd>${esc(j.name)}</dd>`:''}<dt>Service</dt><dd>${esc(trade(j.trade))}: ${esc(j.task)}</dd>${j.setting?`<dt>Setting</dt><dd>${esc(j.setting)}, ${esc(j.place.toLowerCase())}</dd>`:''}<dt>Address</dt><dd>${esc(j.address)}</dd>${j.phone?`<dt>Phone</dt><dd>${esc(j.phone)}</dd>`:''}${j.note?`<dt>Description</dt><dd>${esc(j.note)}</dd>`:''}<dt>Photos</dt><dd>${j.photos.length?`<div class="pics">${j.photos.map((p,i)=>`<div>${pic(j,p,'Job photo '+(i+1))}</div>`).join('')}</div>`:'None added'}</dd><dt>Client is free</dt><dd>${j.slots.map(k=>esc(slotName(k))).join('<br>')}</dd></dl>
+  ${PRO?!num?'':`<p class="contact" style="margin-top:10px"><a href="tel:${esc(num)}">Call</a><a href="sms:${esc(num)}?body=${encodeURIComponent('New message about your job ('+jobName(j)+'): '+linkFor(j))}">Text them the chat link</a></p>`:`<p style="margin-top:14px">${btn('copy',j.id,'Copy private link to this chat','class="text"')}<br><span class="mute small">Save it to get back here from any phone. Anyone with it can read this chat.</span></p>`}
   ${open?`<p>${btn('cancel',j.id,U.sure===j.id?'Tap again to cancel it':'Cancel this job','class="text"')}</p>`:''}</section><div>
   <div id="state">${P.state(j)}</div><div class="log" id="log" tabindex="0" aria-label="Messages">${P.log(j)}</div>
   ${open?`<form class="send" id="send"><label class="file">Photo<input type="file" id="chatpic" accept="image/*" aria-label="Send a photo"></label><input id="msg" aria-label="Message" placeholder="Message" autocomplete="off" maxlength="1500" value="${esc(U.typed[j.id]||'')}"><button class="go">Send</button></form>`:''}<div id="offerbox">${P.offerbox(j)}</div></div></div>`},
- week:()=>`<h1 tabindex="-1">My schedule</h1><p class="mute">Tap an open time to block it so clients can’t pick it. Tap a booking to open the chat.</p><div class="week">${days().map(d=>`<div><span><b>${date(d).toLocaleDateString('en',{weekday:'short'})}</b><br>${date(d).toLocaleDateString('en',{month:'short',day:'numeric'})}</span>${sunday(d)?'<span class="mute" style="grid-column:2/-1">Closed Sundays</span>':HRS.map(h=>{const k=d+'|'+h,b=bookedAt(k),off=D.off.includes(k);return b?btn('open',b.id,esc(b.name.split(' ')[0])+'<br>'+esc(b.task),`class="bk" aria-label="${esc(slotName(k)+', '+b.name+', '+b.task)}"`):btn('block',k,off?'Blocked':SLOT[h],`class="${off?'off':''}" ${on(off)} aria-label="${esc(slotName(k))}, block"`)}).join('')}</div>`).join('')}</div>`,
+ week:()=>{const later=D.jobs.filter(j=>j.booked&&j.booked.slice(0,10)>ahead(14)).sort((a,b)=>date(a.booked)-date(b.booked));return`<h1 tabindex="-1">My schedule</h1><p class="mute">Tap an open time to block it so clients can’t pick it. Tap a booking to open the chat.</p><div class="week">${Array.from({length:15},(_,i)=>ahead(i)).map(d=>`<div><span><b>${date(d).toLocaleDateString('en',{weekday:'short'})}</b><br>${date(d).toLocaleDateString('en',{month:'short',day:'numeric'})}</span>${sunday(d)?'<span class="mute" style="grid-column:2/-1">Closed Sundays</span>':HRS.map(h=>{const k=d+'|'+h,b=bookedAt(k),off=D.off.includes(k);return b?btn('open',b.id,esc(b.name.split(' ')[0])+'<br>'+esc(jobName(b)),`class="bk" aria-label="${esc(slotName(k)+', '+b.name+', '+jobName(b))}"`):btn('block',k,off?'Blocked':SLOT[h],`class="${off?'off':''}" ${on(off)} aria-label="${esc(slotName(k))}, block"`)}).join('')}</div>`).join('')}</div>${later.length?`<h2>Later</h2><div class="list">${later.map(j=>btn('open',j.id,`<span>${esc(j.name)}: ${esc(jobName(j))}</span><small>${esc(slotName(j.booked))}</small>`)).join('')}</div>`:''}`},
  login:()=>`<h1 tabindex="-1">Sign in</h1><form id="login" class="login"><label for="email">Email</label><input id="email" type="email" autocomplete="username" required><label for="pass">Password</label><input id="pass" type="password" autocomplete="current-password" required><button class="go">Sign in</button></form>`
 };
 function hydrate(){for(const i of document.querySelectorAll('img[data-p]:not([src])')){const id=i.dataset.p,j=D.jobs.find(x=>x.id===i.dataset.j);if(!j)continue;
@@ -122,12 +133,13 @@ function render(move,soft){
  if(!V[U.view]||(['tasks','times','details'].includes(U.view)&&!TRADES[U.draft.trade]))U.view=PRO?'list':'home';
  if(U.view==='chat'&&!document.hidden){const j=job(),n=j.msgs.at(-1).id;if(j['seen_'+ME]<n){j['seen_'+ME]=n;rpc('mark_seen',{p_job:j.id,p_token:tok(j),p_id:n}).catch(()=>{})}}
  const a=document.activeElement,typing=a?.matches?.('input,textarea');
+ if(soft&&U.view==='add'&&$('title'))return;
  if(soft&&typing&&U.view==='details')return;
  if(soft&&a?.id==='msg'&&U.view==='chat'&&job().status!=='cancelled'){const j=job();for(const k of['state','log','offerbox']){const h=P[k](j);if($(k).dataset.h!==h){$(k).innerHTML=h;$(k).dataset.h=h}}$('log').scrollTop=1e9;hydrate();return}
  const key=a?.id?'#'+a.id:a?.dataset?.a?`[data-a="${a.dataset.a}"][data-v="${CSS.escape(a.dataset.v)}"]`:'',sx=document.querySelector('.tape')?.scrollLeft||0;
  const n=D.jobs.reduce((s,j)=>s+unread(j),0),badge=n?`<span class="n">${n}</span>`:'';
  document.title=(n?`(${n}) `:'')+(PRO?'My jobs':C.name);
- const tabs=PRO?[['list','Requests'+badge],['week','Schedule']]:[['home','Book'],['list','My bookings'+badge]];
+ const tabs=PRO?[['list','Requests'+badge],['week','Schedule'],['add','Add job']]:[['home','Book'],['list','My bookings'+badge]];
  const cur=U.view==='chat'?'list':['tasks','times','details'].includes(U.view)?'home':U.view;
  $('app').innerHTML=`<nav aria-label="Sections">${tabs.map(([v,l])=>btn('go',v,l,on(v===cur))).join('')}</nav>`+V[U.view]();
  const tp=document.querySelector('.tape');if(tp)tp.scrollLeft=sx;
@@ -149,7 +161,11 @@ const A={
   if(d.phone.replace(/\D/g,'').length<7){toast('Please check your mobile number.');$('phone').focus();return}
   const before=d.slots.length;d.slots=d.slots.filter(k=>!taken(k));if(!d.slots.length){go('times');return toast(before?'Those times were just taken. Please pick another.':'Please pick a time.')}
   d.token||=crypto.randomUUID();keepUI();let id;toast('Sending…');
-  if(await act(async()=>{id=await rpc('create_job',{p_token:d.token,p:{name:d.name,phone:d.phone,trade:d.trade,task:d.task,slots:d.slots,setting:d.where,place:d.place,address:d.address,note:d.note,photos:d.photos}});addToken(d.token)})){U.draft={...blank(),name:d.name,phone:d.phone,address:d.address};U.job=id;go('chat')}},
+  if(await act(async()=>{id=await rpc('create_job',{p_token:d.token,p:{title:d.title,name:d.name,phone:d.phone,trade:d.trade,task:d.task,slots:d.slots,setting:d.where,place:d.place,address:d.address,note:d.note,photos:d.photos}});addToken(d.token)})){U.draft={...blank(),name:d.name,phone:d.phone,address:d.address};U.job=id;go('chat')}},
+ addjob:async()=>{const d=U.draft;for(const[k,l]of[['title','a title'],['trade','the service type'],['task','the task'],['date','the date'],['hour','the time'],['name','the client’s name'],['address','the address']])if(!String(d[k]||'').trim()){toast('Please add '+l+'.');$(k).focus();return}
+  if(!openHours(d.date).includes(+d.hour)){d.hour='';render();return toast('That time isn’t open. Please pick another.')}
+  d.token||=crypto.randomUUID();keepUI();const k=d.date+'|'+d.hour;let id;
+  if(await act(async()=>{id=await rpc('owner_add_job',{p_token:d.token,p_slot:k,p_label:slotName(k),p:{title:d.title,name:d.name,phone:d.phone,trade:d.trade,task:d.task,address:d.address,note:d.note}})})){U.draft=blank();U.job=id;go('chat')}},
  open:v=>{U.job=v;go('chat')},showoffer:()=>{U.offer=true;render()},
  offer:v=>act(async()=>{await rpc('send_message',{...ids(job()),p_text:'',p_offer:v});U.offer=false}),
  book:v=>act(async()=>{await rpc('book_slot',{...ids(job()),p_slot:v,p_label:slotName(v)});U.offer=false}),
@@ -161,7 +177,7 @@ const A={
 const shrink=f=>new Promise((ok,no)=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{const s=Math.min(1,1100/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);let q=.72,d;do{d=c.toDataURL('image/jpeg',q);q-=.15}while(d.length>6e5&&q>.1);ok(d)};i.onerror=()=>{URL.revokeObjectURL(u);no()};i.src=u});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset.v)});
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.d)U.draft[t.dataset.d]=t.value;else if(t.id==='msg')U.typed[U.job]=t.value;else return;keepUI()});
-document.addEventListener('change',async e=>{const t=e.target;if(t.type!=='file')return;const files=[...t.files],j=job(),chat=t.id==='chatpic',d=U.draft;t.value='';
+document.addEventListener('change',async e=>{const t=e.target;if(U.view==='add'&&(t.id==='trade'||t.id==='date')){if(t.id==='trade')U.draft.task='';else if(!openHours(t.value).includes(+U.draft.hour))U.draft.hour='';return render()}if(t.type!=='file')return;const files=[...t.files],j=job(),chat=t.id==='chatpic',d=U.draft;t.value='';
  if(!chat&&d.photos.length+files.length>6)toast('You can add up to 6 photos.');
  for(const f of files){let p;try{p=await shrink(f)}catch{toast('Couldn’t open '+f.name+'. Try a JPG or PNG.');continue}
   if(chat)await act(()=>rpc('send_message',{...ids(j),p_text:'',p_photo:p}));else if(d.photos.length<6){d.photos.push(p);render()}}});
