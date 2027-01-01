@@ -53,12 +53,12 @@ dl{margin:0}dt{font-weight:500;margin-top:12px}dd{margin:0;overflow-wrap:anywher
 .send{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;border-top:1px solid var(--line);padding-top:12px}.send .go{font-size:18px;min-height:48px;padding:8px 18px}
 .status{background:var(--tape);color:#fff;border-radius:8px;padding:12px 16px;font-weight:400;margin-bottom:12px}
 .offer{background:var(--soft);border-radius:8px;padding:14px;margin-top:12px}.offer h3{margin:0 0 8px;font-size:19px}.offer .tape{margin-top:0}.offer .tape button:not([aria-pressed=true]){background:#fff}
-.week{display:grid;gap:6px;margin-top:18px}.week>div{display:grid;grid-template-columns:78px repeat(4,minmax(0,1fr));gap:5px;align-items:center}
+.week{display:grid;gap:6px;margin-top:18px}.week>div{display:grid;grid-template-columns:78px repeat(var(--n),minmax(0,1fr));gap:5px;align-items:center}
 .week button{padding:6px 3px;font-size:16px;line-height:1.15;min-height:54px;overflow:hidden;font-weight:500}
 .week .bk{background:var(--tape);color:#fff}.week .off{background:repeating-linear-gradient(135deg,var(--line) 0 2px,var(--soft) 2px 9px)}
 footer{max-width:1040px;margin:auto;padding:16px;border-top:1px solid var(--line);color:var(--mute);font-size:15px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}footer button{font-size:16px}
 #toast{position:fixed;left:16px;right:16px;bottom:20px;margin:auto;width:fit-content;max-width:calc(100% - 32px);background:var(--go);color:#fff;border-radius:8px;padding:12px 18px;z-index:5}#toast:empty{display:none}
-@media(max-width:700px){.chat{grid-template-columns:minmax(0,1fr);gap:18px}.chat>div{order:-1}.week>div{grid-template-columns:54px repeat(4,minmax(0,1fr))}.week button{font-size:14px}}
+@media(max-width:700px){.chat{grid-template-columns:minmax(0,1fr);gap:18px}.chat>div{order:-1}.week>div{grid-template-columns:54px repeat(var(--n),minmax(0,1fr))}.week button{font-size:14px}}
 .login{max-width:380px}.login .go{margin-top:20px;width:100%}.link{overflow-wrap:anywhere}
 .end a,.contact a{color:inherit;display:inline-flex;align-items:center;min-height:44px;margin-right:16px}
 img[data-p]:not([src]){background:var(--soft);min-width:104px;min-height:104px}

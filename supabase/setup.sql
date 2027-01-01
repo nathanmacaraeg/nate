@@ -43,7 +43,7 @@ end $$;
 
 create or replace function public.bk_check_slot(p_slot text) returns void language plpgsql stable set search_path='' as $$
 begin
-  if p_slot is null or p_slot !~ '^\d{4}-\d{2}-\d{2}\|(8|10|13|15)$' then raise exception 'That time is not valid.'; end if;
+  if p_slot is null or p_slot !~ '^\d{4}-\d{2}-\d{2}\|([6-9]|1[0-9]|20)$' then raise exception 'That time is not valid.'; end if;
   if left(p_slot,10)::date < current_date or left(p_slot,10)::date > current_date+60 or extract(dow from left(p_slot,10)::date)=0
     then raise exception 'That time is not open.'; end if;
 end $$;

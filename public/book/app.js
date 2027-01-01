@@ -9,14 +9,16 @@ const TRADES={
   art:'<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>'},
  electrical:{name:'Electrical',tasks:['Outlets','Switches and dimmers','Light fixtures','Ceiling fan','Panel upgrade','New wiring','EV charger','Smoke detectors','Something else'],
   art:'<path d="M13 2L5 14h6l-1 8 9-13h-6z"/>'}};
-const SLOT={8:'8–10 am',10:'10 am–12',13:'1–3 pm',15:'3–5 pm'},HRS=[8,10,13,15];
+const ampm=h=>h<12?'am':'pm',h12=h=>h%12||12;
+const SLOT=Object.fromEntries(window.BOOK.slots.map(([a,b])=>[a,`${h12(a)}${ampm(a)===ampm(b)?'':' '+ampm(a)}–${h12(b)} ${ampm(b)}`])),HRS=window.BOOK.slots.map(x=>x[0]);
+document.documentElement.style.setProperty('--n',HRS.length);
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const date=k=>{const[y,m,d]=k.slice(0,10).split('-');return new Date(y,m-1,d)};
 const days=()=>Array.from({length:14},(_,i)=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+i+1);return iso(d)});
 const sunday=k=>date(k).getDay()===0;
 const dayName=k=>date(k).toLocaleDateString('en',{weekday:'short',month:'short',day:'numeric'});
-const slotName=k=>k?`${dayName(k)}, ${SLOT[k.split('|')[1]]}`:'';
+const slotName=k=>k?`${dayName(k)}, ${SLOT[k.split('|')[1]]||h12(+k.split('|')[1])+' '+ampm(+k.split('|')[1])}`:'';
 const PRO=document.body.dataset.role==='pro',ME=PRO?'pro':'client',C=window.BOOK;
 const blank=()=>({trade:'',task:'',slots:[],where:'Indoors',place:'House',note:'',name:'',phone:'',address:'',photos:[],token:''});
 const load=(s,k)=>{try{return JSON.parse(s().getItem(k))}catch{return null}};
@@ -105,7 +107,7 @@ const V={
   ${open?`<p>${btn('cancel',j.id,U.sure===j.id?'Tap again to cancel it':'Cancel this job','class="text"')}</p>`:''}</section><div>
   <div id="state">${P.state(j)}</div><div class="log" id="log" tabindex="0" aria-label="Messages">${P.log(j)}</div>
   ${open?`<form class="send" id="send"><label class="file">Photo<input type="file" id="chatpic" accept="image/*" aria-label="Send a photo"></label><input id="msg" aria-label="Message" placeholder="Message" autocomplete="off" maxlength="1500" value="${esc(U.typed[j.id]||'')}"><button class="go">Send</button></form>`:''}<div id="offerbox">${P.offerbox(j)}</div></div></div>`},
- week:()=>`<h1 tabindex="-1">My schedule</h1><p class="mute">Tap an open time to block it so clients can’t pick it. Tap a booking to open the chat.</p><div class="week">${days().map(d=>`<div><span><b>${date(d).toLocaleDateString('en',{weekday:'short'})}</b><br>${date(d).toLocaleDateString('en',{month:'short',day:'numeric'})}</span>${sunday(d)?'<span class="mute" style="grid-column:2/6">Closed Sundays</span>':HRS.map(h=>{const k=d+'|'+h,b=bookedAt(k),off=D.off.includes(k);return b?btn('open',b.id,esc(b.name.split(' ')[0])+'<br>'+esc(b.task),`class="bk" aria-label="${esc(slotName(k)+', '+b.name+', '+b.task)}"`):btn('block',k,off?'Blocked':SLOT[h],`class="${off?'off':''}" ${on(off)} aria-label="${esc(slotName(k))}, block"`)}).join('')}</div>`).join('')}</div>`,
+ week:()=>`<h1 tabindex="-1">My schedule</h1><p class="mute">Tap an open time to block it so clients can’t pick it. Tap a booking to open the chat.</p><div class="week">${days().map(d=>`<div><span><b>${date(d).toLocaleDateString('en',{weekday:'short'})}</b><br>${date(d).toLocaleDateString('en',{month:'short',day:'numeric'})}</span>${sunday(d)?'<span class="mute" style="grid-column:2/-1">Closed Sundays</span>':HRS.map(h=>{const k=d+'|'+h,b=bookedAt(k),off=D.off.includes(k);return b?btn('open',b.id,esc(b.name.split(' ')[0])+'<br>'+esc(b.task),`class="bk" aria-label="${esc(slotName(k)+', '+b.name+', '+b.task)}"`):btn('block',k,off?'Blocked':SLOT[h],`class="${off?'off':''}" ${on(off)} aria-label="${esc(slotName(k))}, block"`)}).join('')}</div>`).join('')}</div>`,
  login:()=>`<h1 tabindex="-1">Sign in</h1><form id="login" class="login"><label for="email">Email</label><input id="email" type="email" autocomplete="username" required><label for="pass">Password</label><input id="pass" type="password" autocomplete="current-password" required><button class="go">Sign in</button></form>`
 };
 function hydrate(){for(const i of document.querySelectorAll('img[data-p]:not([src])')){const id=i.dataset.p,j=D.jobs.find(x=>x.id===i.dataset.j);if(!j)continue;
