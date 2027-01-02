@@ -25,7 +25,7 @@ const dayName=k=>date(k).toLocaleDateString('en',{weekday:'short',month:'short',
 const slotName=(k,h=2)=>k?`${dayName(k)}, ${range(+k.split('|')[1],+k.split('|')[1]+h)}`:'';
 const ahead=n=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+n);return iso(d)};
 const PRO=document.body.dataset.role==='pro',ME=PRO?'pro':'client',C=window.BOOK;
-const blank=()=>({trade:'',task:'',slots:[],where:'Indoors',place:'House',note:'',name:'',phone:'',address:'',photos:[],token:'',title:'',date:'',start:'',hours:2});
+const blank=()=>({trade:'',task:'',slots:[],where:'Indoors',place:'House',note:'',name:'',phone:'',address:'',photos:[],token:'',title:'',date:'',start:'',hours:2,source:''});
 const load=(s,k)=>{try{return JSON.parse(s().getItem(k))}catch{return null}};
 const put=(s,k,v)=>{try{s().setItem(k,JSON.stringify(v));return true}catch{return false}};
 const L=()=>localStorage,T=()=>sessionStorage;
@@ -57,7 +57,8 @@ const addToken=t=>{if(!tokens.includes(t)){tokens=[t,...tokens].slice(0,50);put(
 const linkIn=()=>{const m=!PRO&&location.hash.match(/^#j=([0-9a-f-]{36})$/i);if(!m)return;addToken(m[1]);U.openToken=m[1];history.replaceState(null,'',location.pathname)};
 const linkFor=j=>new URL('../book/',location.href).href+'#j='+j.token;
 const tok=j=>PRO?null:j.token;
-let pulling=null;
+let pulling=null;let topped=false; // alert passes renewed since the app opened
+
 function pull(){if(pulling)return pulling.then(pull);return pulling=(async()=>{
  try{
   if(PRO){if(!auth)return;D=await rpc('all_jobs')}
@@ -65,6 +66,7 @@ function pull(){if(pulling)return pulling.then(pull);return pulling=(async()=>{
   for(const j of D.jobs)j.hours??=2;
   for(const j of D.jobs)for(const m of j.msgs)m.t=+new Date(m.t);
   problem='';ready=true;
+  if(PRO&&!topped){topped=true;window.ALERTS?.refresh(rpc).catch(()=>{topped=false})}
   if(U.openToken){const j=D.jobs.find(x=>x.token===U.openToken);U.openToken=null;if(j){U.job=j.id;U.view='chat'}else toast('That booking link doesn’t work any more.')}
  }catch(e){problem=e.message}
  const now=JSON.stringify([D,problem,ready]);if(now!==last){last=now;render(false,true)}
@@ -155,6 +157,11 @@ const watchReels=()=>{for(const r of document.querySelectorAll('.reel')){const f
   f.forEach((e,i)=>{const x=e.getBoundingClientRect(),n=Math.abs(x.left+x.width/2-mid);if(n<d){d=n;best=i}});if(r.scrollLeft<4)best=0;else if(end)best=f.length-1;
   if(r.dataset.at!==String(best)){r.dataset.at=best;f.forEach((e,i)=>{e.classList.toggle('on',i===best);if(i!==best)e.querySelector('video')?.pause()});const t=`${best+1} of ${f.length}`;if(c.textContent!==t)c.textContent=t}};
  r.addEventListener('scroll',()=>{q||=requestAnimationFrame(mark)},{passive:true});mark()}};
+const alertBox=()=>{const a=window.ALERTS;if(!a)return'';
+ if(a.on())return`<p class="mute small">Alerts are on for this phone. ${btn('alertstest','','Send a test','class="text"')} ${btn('alertsoff','','Turn off','class="text"')}</p>`;
+ return`<div class="offer alerts"><h3>Get an alert when a client books or messages</h3>${!a.supported()?'<p>This browser can’t show alerts. On a Pixel, open this page in Chrome. On an iPhone, add it to the Home Screen first.</p>':a.blocked()?'<p>Notifications are blocked. Allow them for this site in Chrome’s site settings, then reopen this page.</p>':btn('alertson','','Turn on alerts','class="go"')}</div>`};
+// Adds up where clients say they came from.
+const sourceSum=()=>{const n={};for(const j of D.jobs)if(j.source)n[j.source]=(n[j.source]||0)+1;const l=Object.entries(n).sort((a,b)=>b[1]-a[1]);return l.length?`<h2>How clients found you</h2><p>${l.map(([k,v])=>`${esc(k)}: ${v}`).join(' · ')}</p>`:''};
 const V={
  home,
  book:()=>`<h1 tabindex="-1">What do you need done?</h1><p class="mute">Pick a trade to start booking.</p><div class="trades">${Object.entries(TRADES).map(([k,t])=>btn('trade',k,`<svg viewBox="0 0 24 24" aria-hidden="true">${t.art}</svg><span>${t.name}</span>`)).join('')}</div>`,
@@ -169,7 +176,7 @@ const V={
   <fieldset><legend>Where is the work?</legend>${choices('where',['Indoors','Outdoors','Both'],d.where)}</fieldset>
   <fieldset><legend>What kind of place?</legend>${choices('place',['House','Apartment','Business','New build'],d.place)}</fieldset>
   ${field('title','Job title (optional)','maxlength="120" placeholder="Bedroom door won’t close"')}<label for="note">What needs to be done?</label><textarea id="note" data-d="note" rows="3" maxlength="1500">${esc(d.note)}</textarea>
-  <div class="two">${field('name','Your name','autocomplete="name" maxlength="80"')}${field('phone','Mobile number','type="tel" autocomplete="tel" maxlength="30"')}${field('address','Job address','autocomplete="street-address" maxlength="160"')}</div>
+  <div class="two">${field('name','Your name','autocomplete="name" maxlength="80"')}${field('phone','Mobile number','type="tel" autocomplete="tel" maxlength="30"')}${field('address','Job address','autocomplete="street-address" maxlength="160"')}${pickr('source','How did you hear about me? (optional)',options(C.sources.map(x=>[x,x]),d.source,'Choose'))}</div>
   <div class="end">${btn('submit','','Send request','class="go"')}${btn('go','times','Back','class="text"')}</div>`},
  add:()=>{const d=U.draft;return`<h1 tabindex="-1">Add a job</h1><p class="mute">For work you’ve already arranged. It goes straight into your schedule.</p>
   ${field('title','Title','maxlength="120"')}<label for="note">Description</label><textarea id="note" data-d="note" rows="3" maxlength="1500">${esc(d.note)}</textarea>
@@ -177,10 +184,10 @@ const V={
   ${field('date','Date',`type="date" min="${ahead(0)}" max="${ahead(60)}"`)}<div>${timeIn('Start time')}</div><div>${hoursIn()}</div></div><p class="mute small" id="when" style="margin-top:8px">${Q.when()}</p><div class="two">
   ${field('name','Client name','maxlength="80" autocomplete="off"')}${field('phone','Client phone (optional)','type="tel" maxlength="30" autocomplete="off"')}</div>${field('address','Address','maxlength="160" autocomplete="off"')}
   <div class="end">${btn('addjob','','Add to schedule','class="go"')}</div>`},
- list:()=>{const js=[...D.jobs].sort((a,b)=>b.msgs.at(-1).id-a.msgs.at(-1).id);return`<h1 tabindex="-1">${PRO?'Requests':'My bookings'}</h1>${js.length?`<div class="list">${js.map(j=>{const n=unread(j),m=j.msgs.at(-1);return btn('open',j.id,`<span>${esc(PRO?j.name:trade(j.trade))}: ${esc(jobName(j))}${n?`<span class="n">${n}</span>`:''}</span><span class="tag ${j.status}">${{new:PRO?'Needs a time':'Waiting',booked:'Booked',cancelled:'Cancelled'}[j.status]}</span><small>${esc(j.booked?slotName(j.booked,j.hours):m.text||(m.offer?'Suggested '+slotName(m.offer,j.hours):'Photo'))}</small>`)}).join('')}</div>`:PRO?'<p class="mute">No requests yet. Send clients your booking link:</p><p class="link">'+esc(new URL('../book/',location.href).href)+'</p>':`<p class="mute">No bookings on this phone yet.</p>${btn('go','book','Book a job','class="go"')}`}`},
+ list:()=>{const js=[...D.jobs].sort((a,b)=>b.msgs.at(-1).id-a.msgs.at(-1).id);return`<h1 tabindex="-1">${PRO?'Requests':'My bookings'}</h1>${PRO?alertBox():''}${js.length?`<div class="list">${js.map(j=>{const n=unread(j),m=j.msgs.at(-1);return btn('open',j.id,`<span>${esc(PRO?j.name:trade(j.trade))}: ${esc(jobName(j))}${n?`<span class="n">${n}</span>`:''}</span><span class="tag ${j.status}">${{new:PRO?'Needs a time':'Waiting',booked:'Booked',cancelled:'Cancelled'}[j.status]}</span><small>${esc(j.booked?slotName(j.booked,j.hours):m.text||(m.offer?'Suggested '+slotName(m.offer,j.hours):'Photo'))}</small>`)}).join('')}</div>`:PRO?'<p class="mute">No requests yet. Send clients your booking link:</p><p class="link">'+esc(new URL('../book/',location.href).href)+'</p>':`<p class="mute">No bookings on this phone yet.</p>${btn('go','book','Book a job','class="go"')}`}${PRO?sourceSum():''}`},
  chat:()=>{const j=job(),open=j.status!=='cancelled',num=j.phone.replace(/[^\d+]/g,'');
   return`${btn('go','list',PRO?'All requests':'All bookings','class="text"')}<h1 tabindex="-1">${esc(PRO&&!j.title?j.name:jobName(j))}</h1><div class="chat" style="margin-top:18px"><section>
-  <dl>${PRO?`<dt>Client</dt><dd>${esc(j.name)}</dd>`:''}<dt>Service</dt><dd>${esc(trade(j.trade))}: ${esc(j.task)}</dd>${j.setting?`<dt>Setting</dt><dd>${esc(j.setting)}, ${esc(j.place.toLowerCase())}</dd>`:''}<dt>Time needed</dt><dd>${hrsText(j.hours)}</dd><dt>Price</dt><dd>${PRO?'By quote. Send your price in the chat.':'By quote. We’ll send it in the chat.'}</dd><dt>Address</dt><dd>${esc(j.address)}</dd>${j.phone?`<dt>Phone</dt><dd>${esc(j.phone)}</dd>`:''}${j.note?`<dt>Description</dt><dd>${esc(j.note)}</dd>`:''}<dt>Photos</dt><dd>${j.photos.length?`<div class="pics">${j.photos.map((p,i)=>`<div>${pic(j,p,'Job photo '+(i+1))}</div>`).join('')}</div>`:'None added'}</dd><dt>Client is free</dt><dd>${j.slots.map(k=>esc(slotName(k,j.hours))).join('<br>')}</dd></dl>
+  <dl>${PRO?`<dt>Client</dt><dd>${esc(j.name)}</dd>`:''}<dt>Service</dt><dd>${esc(trade(j.trade))}: ${esc(j.task)}</dd>${j.setting?`<dt>Setting</dt><dd>${esc(j.setting)}, ${esc(j.place.toLowerCase())}</dd>`:''}<dt>Time needed</dt><dd>${hrsText(j.hours)}</dd><dt>Price</dt><dd>${PRO?'By quote. Send your price in the chat.':'By quote. We’ll send it in the chat.'}</dd><dt>Address</dt><dd>${esc(j.address)}</dd>${j.phone?`<dt>Phone</dt><dd>${esc(j.phone)}</dd>`:''}${j.note?`<dt>Description</dt><dd>${esc(j.note)}</dd>`:''}${PRO&&j.source?`<dt>Heard about you from</dt><dd>${esc(j.source)}</dd>`:''}<dt>Photos</dt><dd>${j.photos.length?`<div class="pics">${j.photos.map((p,i)=>`<div>${pic(j,p,'Job photo '+(i+1))}</div>`).join('')}</div>`:'None added'}</dd><dt>Client is free</dt><dd>${j.slots.map(k=>esc(slotName(k,j.hours))).join('<br>')}</dd></dl>
   ${PRO?!num?'':`<p class="contact" style="margin-top:10px"><a href="tel:${esc(num)}">Call</a><a href="sms:${esc(num)}?body=${encodeURIComponent('New message about your job ('+jobName(j)+'): '+linkFor(j))}">Text them the chat link</a></p>`:`<p style="margin-top:14px">${btn('copy',j.id,'Copy private link to this chat','class="text"')}<br><span class="mute small">Save it to get back here from any phone. Anyone with it can read this chat.</span></p>`}
   ${open?`<p>${btn('cancel',j.id,U.sure===j.id?'Tap again to cancel it':'Cancel this job','class="text"')}</p>`:''}</section><div>
   <div id="state">${P.state(j)}</div><div class="log" id="log" tabindex="0" aria-label="Messages">${P.log(j)}</div>
@@ -241,7 +248,7 @@ const A={
   if(d.phone.replace(/\D/g,'').length<7){toast('Please check your mobile number.');$('phone').focus();return}
   const before=d.slots.length;d.slots=d.slots.filter(k=>!taken(k,d.hours));if(!d.slots.length){go('times');return toast(before?'Those times were just taken. Please pick another.':'Please pick a time.')}
   d.token||=crypto.randomUUID();keepUI();let id;toast('Sending…');
-  if(await act(async()=>{id=await rpc('create_job',{p_token:d.token,p:{hours:d.hours,title:d.title,name:d.name,phone:d.phone,trade:d.trade,task:d.task,slots:d.slots,setting:d.where,place:d.place,address:d.address,note:d.note,photos:d.photos}});addToken(d.token)})){U.draft={...blank(),name:d.name,phone:d.phone,address:d.address};U.job=id;go('chat')}},
+  if(await act(async()=>{id=await rpc('create_job',{p_token:d.token,p:{source:d.source,hours:d.hours,title:d.title,name:d.name,phone:d.phone,trade:d.trade,task:d.task,slots:d.slots,setting:d.where,place:d.place,address:d.address,note:d.note,photos:d.photos}});addToken(d.token)})){U.draft={...blank(),name:d.name,phone:d.phone,address:d.address};U.job=id;go('chat')}},
  addjob:async()=>{const d=U.draft;for(const[k,l]of[['title','a title'],['trade','the service type'],['task','the task'],['date','the date'],['name','the client’s name'],['address','the address']])if(!String(d[k]||'').trim()){toast('Please add '+l+'.');$(k).focus();return}
   const h=d.hours=clampH(d.hours),s=fromInput(U.time);if(s===null){toast('Please add the start time.');$('start').focus();return}
   if(!fits(d.date,s,h))return toast(s+h>CLOSE?`A ${h}-hour job has to start by ${clock(CLOSE-h)}.`:'That time isn’t open. '+windows(d.date,h));
@@ -254,7 +261,10 @@ const A={
  cancel:()=>{const j=job();if(U.sure!==j.id){U.sure=j.id;return render()}U.sure=null;return act(()=>rpc('cancel_job',ids(j)))},
  block:v=>act(()=>rpc('block_slot',{p_slot:v,p_off:!D.off.includes(v)})),
  copy:async()=>{const l=linkFor(job());try{await navigator.clipboard.writeText(l);toast('Link copied.')}catch{toast(l)}},
- signout:()=>{setAuth(null);D={jobs:[],off:[]};ready=false;last='';seenPics.clear();U.typed={};U.job=null;U.view='list';keepUI();render(true)}
+ alertson:()=>act(async()=>{await window.ALERTS.enable(rpc);render()}),
+ alertsoff:()=>act(async()=>{await window.ALERTS.disable(rpc);render()}),
+ alertstest:()=>act(async()=>{toast(await rpc('push_test')?'Test sent. It should appear within a minute.':'No alert was sent. Turn alerts off and on again.')}),
+ signout:async()=>{if(window.ALERTS?.on())await window.ALERTS.disable(rpc).catch(()=>{});setAuth(null);D={jobs:[],off:[]};ready=false;last='';seenPics.clear();U.typed={};U.job=null;U.view='list';keepUI();render(true)}
 };
 const shrink=f=>new Promise((ok,no)=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{const s=Math.min(1,1100/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);let q=.72,d;do{d=c.toDataURL('image/jpeg',q);q-=.15}while(d.length>6e5&&q>.1);ok(d)};i.onerror=()=>{URL.revokeObjectURL(u);no()};i.src=u});
 document.addEventListener('click',e=>{const jump=e.target.closest('[data-jump]');if(jump){e.preventDefault();$(jump.dataset.jump).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});return}const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset.v)});

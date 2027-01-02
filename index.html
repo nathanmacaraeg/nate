@@ -9,7 +9,8 @@
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.getRegistrations().then(function(registrations) {
           for(let registration of registrations) {
-            registration.unregister();
+            // Keep the booking app's worker, which delivers its phone alerts.
+            if (!registration.scope.endsWith('/mine/')) registration.unregister();
           }
         });
       }

@@ -5,6 +5,8 @@ window.BOOK={
  email:'chrisatienza31@gmail.com',
  url:'https://jgrsiwqmlgnqwqsyheax.supabase.co',
  key:'sb_publishable_4__KMgmOch4xHjHetIOhgg_1YhyZez-',
+ // Choices for "How did you hear about me?"
+ sources:['Google','Facebook','Instagram','TikTok','Friend or family','Saw your work nearby','Hired you before','Other'],
  // Working hours on a 24-hour clock: 9 am to 3 pm.
  day:[9,15],
  // Suggested hours for each task, filled in for clients. They can change them. Unlisted tasks use 2.

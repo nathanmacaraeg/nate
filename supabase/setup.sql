@@ -11,6 +11,7 @@ create table if not exists public.jobs(
   created_at timestamptz not null default now());
 alter table public.jobs add column if not exists title text not null default '' check (length(title)<=120);
 alter table public.jobs add column if not exists hours numeric(4,1) not null default 2 check (hours between 0.5 and 12);
+alter table public.jobs add column if not exists source text not null default '' check (length(source)<=60);
 create unique index if not exists one_job_per_slot on public.jobs(booked) where status='booked';
 create table if not exists public.photos(
   id uuid primary key default gen_random_uuid(), job_id uuid not null references public.jobs(id) on delete cascade,
@@ -21,6 +22,11 @@ create table if not exists public.messages(
   sender text not null check (sender in ('client','pro','sys')), body text not null default '' check (length(body)<=1500),
   offer text, photo_id uuid references public.photos(id) on delete set null, created_at timestamptz not null default now());
 create table if not exists public.off_slots(slot text primary key);
+-- Phones that get alerts. Each has ready-signed passes, one per 12 hours; the signing key stays on the phone.
+create table if not exists public.push_devices(
+  endpoint text primary key check (length(endpoint)<=1000 and endpoint ~ '^https://(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)/'),
+  user_id uuid not null references auth.users(id) on delete cascade, public_key text not null check (length(public_key)<=200),
+  passes jsonb not null, updated_at timestamptz not null default now(), last_sent timestamptz not null default 'epoch');
 create index if not exists messages_job on public.messages(job_id);
 create index if not exists photos_job on public.photos(job_id);
 
@@ -29,10 +35,47 @@ alter table public.jobs enable row level security;
 alter table public.photos enable row level security;
 alter table public.messages enable row level security;
 alter table public.off_slots enable row level security;
-revoke all on public.owners,public.jobs,public.photos,public.messages,public.off_slots from anon,authenticated;
+alter table public.push_devices enable row level security;
+revoke all on public.owners,public.jobs,public.photos,public.messages,public.off_slots,public.push_devices from anon,authenticated;
 
 create or replace function public.bk_is_owner() returns boolean language sql stable security definer set search_path='' as
 $$ select exists(select 1 from public.owners where user_id=auth.uid()) $$;
+
+-- Lets the database send web requests. If it isn't available, everything except phone alerts still works.
+do $$ begin create extension if not exists pg_net; exception when others then raise notice 'pg_net is not available: %',sqlerrm; end $$;
+
+-- Pings the owner's phones, at most once every 20 seconds each. A problem here never stops a booking.
+create or replace function public.bk_alert(p_now boolean default false) returns int language plpgsql security definer set search_path='' as $$
+declare d record; n int:=0; v_pass text;
+begin
+  for d in update public.push_devices p set last_sent=now()
+    where (p_now or p.last_sent<now()-interval '20 seconds') and p.user_id in (select user_id from public.owners) returning p.* loop
+    v_pass:=d.passes->>(floor(extract(epoch from now())/43200)::bigint::text);
+    continue when v_pass is null;
+    perform net.http_post(url:=d.endpoint,body:=null::jsonb,headers:=jsonb_build_object('Authorization','vapid t='||v_pass||', k='||d.public_key,'TTL','86400','Urgency','high'),timeout_milliseconds:=8000);
+    n:=n+1;
+  end loop;
+  return n;
+exception when others then raise warning 'alert not sent: %',sqlerrm; return 0;
+end $$;
+
+create or replace function public.push_save(p_endpoint text,p_key text,p_tokens jsonb) returns void language plpgsql security definer set search_path='' as $$
+begin
+  if not public.bk_is_owner() then raise exception 'This login is not set up as the owner.'; end if;
+  if jsonb_typeof(p_tokens)<>'object' or length(p_tokens::text)>200000 then raise exception 'Alerts could not be set up.'; end if;
+  insert into public.push_devices(endpoint,user_id,public_key,passes) values(p_endpoint,auth.uid(),p_key,p_tokens)
+    on conflict(endpoint) do update set user_id=excluded.user_id,public_key=excluded.public_key,passes=excluded.passes,updated_at=now();
+  delete from public.push_devices where user_id=auth.uid() and endpoint not in (select endpoint from public.push_devices where user_id=auth.uid() order by updated_at desc limit 5);
+end $$;
+
+create or replace function public.push_remove(p_endpoint text) returns void language plpgsql security definer set search_path='' as $$
+begin delete from public.push_devices where endpoint=p_endpoint and user_id=auth.uid(); end $$;
+
+create or replace function public.push_test() returns int language plpgsql security definer set search_path='' as $$
+begin
+  if not public.bk_is_owner() then raise exception 'This login is not set up as the owner.'; end if;
+  return public.bk_alert(true);
+end $$;
 
 -- With a token the caller is that job's client; without one they must be the signed-in owner.
 create or replace function public.bk_role(p_job uuid,p_token uuid) returns text language plpgsql stable security definer set search_path='' as $$
@@ -109,10 +152,11 @@ begin
   if coalesce(array_length(v_slots,1),0) not between 1 and 60 then raise exception 'Please pick at least one time.'; end if;
   foreach s in array v_slots loop perform public.bk_check_slot(s); end loop;
   if jsonb_array_length(coalesce(p->'photos','[]'))>6 then raise exception 'You can add up to 6 photos.'; end if;
-  insert into public.jobs(hours,title,token,name,phone,trade,task,slots,setting,place,address,note)
-    values(v_h,left(coalesce(trim(p->>'title'),''),120),p_token,p->>'name',p->>'phone',p->>'trade',p->>'task',v_slots,p->>'setting',p->>'place',p->>'address',p->>'note') returning id into v_id;
+  insert into public.jobs(source,hours,title,token,name,phone,trade,task,slots,setting,place,address,note)
+    values(left(coalesce(trim(p->>'source'),''),60),v_h,left(coalesce(trim(p->>'title'),''),120),p_token,p->>'name',p->>'phone',p->>'trade',p->>'task',v_slots,p->>'setting',p->>'place',p->>'address',p->>'note') returning id into v_id;
   insert into public.photos(job_id,data) select v_id,x from jsonb_array_elements_text(coalesce(p->'photos','[]')) x;
   insert into public.messages(job_id,sender,body) values(v_id,'sys','Request sent. Use this chat to agree on a time.');
+  perform public.bk_alert();
   return v_id;
 end $$;
 
@@ -151,6 +195,7 @@ begin
     insert into public.photos(job_id,data,in_chat) values(p_job,p_photo,true) returning id into v_photo;
   end if;
   insert into public.messages(job_id,sender,body,offer,photo_id) values(p_job,r,coalesce(p_text,''),p_offer,v_photo);
+  if r='client' then perform public.bk_alert(); end if;
 end $$;
 
 -- The owner can book a time the client offered. The client can accept the owner's latest suggestion.
@@ -165,13 +210,15 @@ begin
   perform public.bk_need_free(p_slot,j.hours,p_job);
   update public.jobs set booked=p_slot,status='booked' where id=p_job;
   insert into public.messages(job_id,sender,body) values(p_job,'sys',(case when j.booked is null then 'Booked for ' else 'Moved to ' end)||left(p_label,60));
+  if r='client' then perform public.bk_alert(); end if;
 end $$;
 
 create or replace function public.cancel_job(p_job uuid,p_token uuid) returns void language plpgsql security definer set search_path='' as $$
 declare r text:=public.bk_role(p_job,p_token);
 begin
   update public.jobs set status='cancelled',booked=null where id=p_job and status<>'cancelled';
-  if found then insert into public.messages(job_id,sender,body) values(p_job,'sys','Job cancelled by '||case r when 'pro' then 'the tradesperson' else 'the client' end); end if;
+  if found then insert into public.messages(job_id,sender,body) values(p_job,'sys','Job cancelled by '||case r when 'pro' then 'the tradesperson' else 'the client' end);
+    if r='client' then perform public.bk_alert(); end if; end if;
 end $$;
 
 create or replace function public.mark_seen(p_job uuid,p_token uuid,p_id bigint) returns void language plpgsql security definer set search_path='' as $$
@@ -187,9 +234,9 @@ begin
   else delete from public.off_slots where slot=p_slot; end if;
 end $$;
 
-revoke execute on function public.bk_is_owner(),public.bk_role(uuid,uuid),public.bk_check_slot(text),public.bk_from(text),public.bk_need_free(text,numeric,uuid),public.bk_hours(jsonb),public.bk_json(public.jobs) from public,anon,authenticated;
-revoke execute on function public.owner_add_job(uuid,jsonb,text,text),public.all_jobs(),public.block_slot(text,boolean) from public,anon;
+revoke execute on function public.bk_alert(boolean),public.bk_is_owner(),public.bk_role(uuid,uuid),public.bk_check_slot(text),public.bk_from(text),public.bk_need_free(text,numeric,uuid),public.bk_hours(jsonb),public.bk_json(public.jobs) from public,anon,authenticated;
+revoke execute on function public.push_save(text,text,jsonb),public.push_remove(text),public.push_test(),public.owner_add_job(uuid,jsonb,text,text),public.all_jobs(),public.block_slot(text,boolean) from public,anon;
 grant execute on function public.busy(),public.availability(),public.my_jobs(uuid[]),public.create_job(uuid,jsonb),public.get_photo(uuid,uuid,uuid),
   public.send_message(uuid,uuid,text,text,text),public.book_slot(uuid,uuid,text,text),public.cancel_job(uuid,uuid),public.mark_seen(uuid,uuid,bigint) to anon,authenticated;
-grant execute on function public.owner_add_job(uuid,jsonb,text,text),public.all_jobs(),public.block_slot(text,boolean) to authenticated;
+grant execute on function public.push_save(text,text,jsonb),public.push_remove(text),public.push_test(),public.owner_add_job(uuid,jsonb,text,text),public.all_jobs(),public.block_slot(text,boolean) to authenticated;
 notify pgrst,'reload schema';
